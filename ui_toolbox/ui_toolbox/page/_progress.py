@@ -2,6 +2,7 @@
 
 공개 메서드는 어느 스레드에서 불러도 됨 - 안에서 신호를 내고, 화면은 popup 이 사는 GUI 스레드에서 바뀜.
 멈춤 버튼은 `stop_requested` 신호만 - 무엇을 멈출지는 잇는 쪽.
+`end` 의 코드 0 은 정상 종료, 1 이상은 비정상 종료 - 글은 받은 그대로 상태 줄에, `result` 로 남음.
 `begin` 에 기록 파일을 주면 따라 읽음 - python_toolbox 기록의 JSON 줄(`EVENT_FILE`)마다 로그 칸 한 줄,
 launcher 의 `job ended` 줄 수 / `total` 이 진행. 읽기는 `begin` 때의 파일 끝부터, `end` 때 남은 줄까지.
 """
@@ -42,7 +43,7 @@ class Progress_popup(Popup):
     _begun = Signal(object)
     _reported = Signal(int, int, str)
     _lined = Signal(str)
-    _ended = Signal(bool, str)
+    _ended = Signal(int, str)
 
     def __init__(self, modal: bool = False, size: list[int] | None = None, parent: QWidget | None = None) -> None:
         """Args:
@@ -84,6 +85,7 @@ class Progress_popup(Popup):
         self._ended.connect(self._on_end)
 
         self._running = False
+        self._result: tuple[int, str] | None = None
         self._locked: tuple[QWidget, ...] = ()
         self._started = 0.0
         self._last = ""
@@ -95,6 +97,11 @@ class Progress_popup(Popup):
     def running(self) -> bool:
         """`begin` 뒤 아직 `end` 가 안 옴."""
         return self._running
+
+    @property
+    def result(self) -> tuple[int, str] | None:
+        """마지막 `end` 의 `(코드, 글)`. 도는 중이거나 아직 끝난 적이 없으면 None."""
+        return self._result
 
     def begin(self, lock: tuple[QWidget, ...] = (), log_file: str | Path | None = None, total: int = 0) -> None:
         """띄우고 시작. 로그와 진행을 비우고, `lock` 은 `end` 까지 잠금.
@@ -110,6 +117,7 @@ class Progress_popup(Popup):
         if self._running:
             raise RuntimeError("progress already running in this popup")
         self._running = True
+        self._result = None
         _file = Path(log_file) if log_file is not None else None
         _offset = _file.stat().st_size if _file is not None and _file.is_file() else 0
         self._begun.emit((tuple(lock), _file, _offset, total))
@@ -122,9 +130,14 @@ class Progress_popup(Popup):
         """로그 칸에 한 줄."""
         self._lined.emit(text)
 
-    def end(self, ok: bool, summary: str = "") -> None:
-        """끝. 성공 / 실패와 요약을 상태 줄에, 잠금 풂, 닫기 켬."""
-        self._ended.emit(ok, summary)
+    def end(self, code: int, message: str = "") -> None:
+        """끝. 코드와 글을 상태 줄에, 잠금 풂, 닫기 켬.
+
+        Args:
+            code: 0 은 정상 종료, 1 이상은 비정상 종료.
+            message: 0 이면 빈 글이나 정상 글, 1 이상이면 그 경고, 오류 글.
+        """
+        self._ended.emit(code, message)
 
     # ── GUI 스레드 ────────────────────────────────────────────────────────────
     def _on_begin(self, begun: tuple[tuple[QWidget, ...], Path | None, int, int]) -> None:
@@ -156,7 +169,7 @@ class Progress_popup(Popup):
         self.log.appendPlainText(text)
         self._last = text
 
-    def _on_end(self, ok: bool, summary: str) -> None:
+    def _on_end(self, code: int, message: str) -> None:
         if self._log_file is not None:
             self._follow.stop()
             self._read_log()
@@ -167,10 +180,12 @@ class Progress_popup(Popup):
         self._locked = ()
         if self._total <= 0:
             self.bar.report(1, 1)
-        _tail = f" · {summary}" if summary else ""
-        self.state.setText(f"끝 - {'성공' if ok else '실패'} · {self._progress_text()}{_tail}")
+        _tail = f" · {message}" if message else ""
+        _end = "성공" if code == 0 else f"실패 {code}"
+        self.state.setText(f"끝 - {_end} · {self._progress_text()}{_tail}")
         self._stop.setEnabled(False)
         self._close.setEnabled(True)
+        self._result = (code, message)
         self._running = False
 
     def _read_log(self) -> None:
