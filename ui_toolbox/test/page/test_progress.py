@@ -41,7 +41,7 @@ def test_progress_popup_flow():
         for _i in range(3):
             _pop.line(f"key {_i} done")
             _pop.report(_i + 1, 3, f"key {_i}")
-        _pop.end(True, "3 keys")
+        _pop.end(0, "3 keys")
 
     threading.Thread(target=_work).start()
     _wait(lambda: not _pop.running)
@@ -57,9 +57,9 @@ def test_progress_popup_flow():
     _pop.begin()
     _pop._stop.click()
     assert _asked == [True] and not _pop._stop.isEnabled(), "stop: signal once"
-    _pop.end(False, "stopped")
+    _pop.end(2, "stopped")
     _wait(lambda: not _pop.running)
-    assert _pop.state.text().startswith("끝 - 실패"), "stop: ended as failed"
+    assert _pop.state.text().startswith("끝 - 실패 2") and _pop.state.text().endswith("stopped"), "stop: code, message"
     _pop.close()
 
     # step : config link - popup class by name, args to the constructor

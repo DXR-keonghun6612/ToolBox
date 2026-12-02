@@ -17,6 +17,7 @@ from typing import Any
 
 from PySide6.QtWidgets import QMainWindow, QWidget
 from python_toolbox.file import Make_dict_from
+from python_toolbox.run.job import FAILED
 from python_toolbox.run.launcher import Launcher
 from python_toolbox.run.log import EVENT_FILE, LOG_DIR
 
@@ -80,7 +81,7 @@ class Main(QMainWindow):
         self._stops.append(stop)
 
     def launch(self, popup: Progress_popup, lock: tuple[QWidget, ...] = (), names: Sequence[str] | None = None) -> None:
-        """`launcher.Run(names)` 을 작업 스레드에서 돌리고 popup 에 보임. 결과는 `end` - 모든 job 이 0 이면 성공.
+        """`launcher.Run(names)` 을 작업 스레드에서 돌리고 popup 에 보임. 결과는 `end` - `Run` 의 코드, 내용 그대로.
 
         popup 은 바탕 자리의 기록 파일을 따라 읽음, 전체는 돌릴 job 수. 멈춤 버튼은 `launcher.Stop`.
 
@@ -114,12 +115,18 @@ class Main(QMainWindow):
 
 
 def _Run_launcher(launcher: Launcher, popup: Progress_popup, names: list[str]) -> None:
-    """작업 스레드 하나 - `Run` 의 결과로 popup 을 끝냄. 띄우기 전 실패(설정 짓기, 없는 이름 등)는 그 사유를 로그 칸에."""
+    """작업 스레드 하나 - `Run` 의 코드, 내용으로 popup 을 끝냄. 띄우기 전 실패(설정 짓기, 없는 이름 등)는 `FAILED` 와 그 사유.
+
+    job 하나면 그 코드, 내용 그대로. 여럿이면 코드는 처음 0 아닌 것, 내용은 job 마다 `<이름> : <내용>`.
+    """
     try:
         _results = launcher.Run(names)
     except Exception as _e:  # noqa: BLE001 - 작업 스레드의 실패는 popup 의 끝으로 보임, 다시 던지면 아무도 못 받음
-        popup.line(f"{type(_e).__name__}: {_e}")
-        popup.end(False, "not launched")
+        popup.end(FAILED, f"{type(_e).__name__}: {_e}")
         return
-    _ok = sum(1 for _code, _, _ in _results.values() if _code == 0)
-    popup.end(_ok == len(_results), f"{_ok} / {len(_results)} ok")
+    if len(_results) == 1:
+        ((_code, _, _content),) = _results.values()
+        popup.end(_code, _content)
+        return
+    _code = next((_c for _c, _, _ in _results.values() if _c != 0), 0)
+    popup.end(_code, " / ".join(f"{_name} : {_content}" for _name, (_, _, _content) in _results.items()))

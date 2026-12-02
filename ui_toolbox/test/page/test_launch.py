@@ -50,13 +50,14 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert any("job.quick - quick work" in _l for _l in _lines), "run: job lines"
     assert any("job.broken - broken" in _l for _l in _lines), "run: every job's lines"
     assert (_pop.bar.value(), _pop.bar.maximum()) == (2, 2), "run: ended jobs over meta jobs"
-    assert _pop.state.text().startswith("끝 - 실패") and "1 / 2 ok" in _pop.state.text(), f"run: {_pop.state.text()}"
+    assert _pop.state.text().startswith("끝 - 실패") and "quick : Done" in _pop.state.text(), f"run: {_pop.state.text()}"
 
     # step : run by name - only the named job, progress over the named jobs
     _main.launch(_pop, names=["quick"])
     _wait(lambda: not _pop.running)
     assert (_pop.bar.value(), _pop.bar.maximum()) == (1, 1), "names: progress over the named jobs"
-    assert "job.broken" not in _pop.log.toPlainText() and "1 / 1 ok" in _pop.state.text(), "names: only the named job"
+    assert "job.broken" not in _pop.log.toPlainText() and _pop.state.text().startswith("끝 - 성공"), "names: only the named job"
+    assert _pop.state.text().endswith("Done"), f"names: one job's content as is {_pop.state.text()}"
 
     # step : stop - the button asks the launcher, the waiting job ends by its own work with the stop code
     _main.launcher = Ui_Launcher(_FILE, ["broken.object_type=wait"])
@@ -67,13 +68,13 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     _lines = _pop.log.toPlainText().splitlines()
     assert any("job stop requested" in _l for _l in _lines), "stop: request recorded"
     assert any("job.broken - work failed" in _l for _l in _lines), "stop: waiting job ended early"
-    assert "1 / 2 ok" in _pop.state.text(), f"stop: stopped job is not ok {_pop.state.text()}"
+    assert _pop.state.text().startswith("끝 - 실패"), f"stop: stopped job is not ok {_pop.state.text()}"
 
     # step : a run that fails before launch - the reason in the log, ended as failed
     _main.launcher = Ui_Launcher(_FILE, ["quick.object_type=nowhere"])
     _main.launch(_pop)
     _wait(lambda: not _pop.running)
-    assert "KeyError" in _pop.log.toPlainText() and _pop.state.text().startswith("끝 - 실패"), "not launched: failed"
+    assert _pop.state.text().startswith("끝 - 실패 1") and "KeyError" in _pop.state.text(), "not launched: reason"
     assert _pop.log.toPlainText().count("job launched") == 0, "not launched: nothing launched"
     _pop.close()
     _main.close()
