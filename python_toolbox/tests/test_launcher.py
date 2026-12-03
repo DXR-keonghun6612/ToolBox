@@ -75,6 +75,23 @@ def test_launcher_flow(tmp_path, monkeypatch):
     with pytest.raises(TypeError):
         _Jobless_Launcher(_file)
 
+    # step : build from a dict - meta file@ relative to the given folder; with a file, the file overrides the dict
+    _from_dict = _Det_Launcher(meta={"project_name": "dict", "meta": {"train": "file@./train.yaml"}}, meta_folder=_RES)
+    assert _from_dict.config.project_name == "dict", "dict: own config from the dict"
+    assert _from_dict.space.Get("train.max_iters") == 100, "dict: file@ relative to the given folder"
+    _both = _Det_Launcher(
+        _file, meta={"note": "kept", "project_name": "dict", "meta": {"extra": {"config_type": "test_train_job"}}},
+        meta_folder=tmp_path,
+    )
+    assert (_both.config.note, _both.config.project_name) == ("kept", "det"), "both: dict base, file overrides"
+    assert set(_both.space.Get()) == {"extra", "train", "broken"}, "both: job metas from both"
+    with pytest.raises(ValueError):
+        _Det_Launcher()
+        pytest.fail("build: neither file nor dict")
+    with pytest.raises(TypeError):
+        _Det_Launcher(meta=["not", "a", "mapping"])
+        pytest.fail("build: meta not a mapping")
+
     # step : run - each job in its own process, results by name, job output in its own folder
     _results = _launcher.Run()
     _train = _launcher.space.Build("train", Train_Config)

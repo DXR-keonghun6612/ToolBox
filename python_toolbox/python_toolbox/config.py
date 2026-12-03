@@ -11,6 +11,7 @@ YAML flow list(`[${a}]`) 안의 참조는 `{` 때문에 못 읽음 - block list 
 """
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, fields
 from functools import cache
@@ -136,14 +137,14 @@ CONFIGS = Registry[type[Base_Config]]("config", Base_Config)
 class Config_Space:
     """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음. 참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂."""
 
-    def __init__(self, meta: dict[str, Any] | None = None, folder: str | Path | None = None) -> None:
+    def __init__(self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None) -> None:
         """Args:
             meta: 처음 meta - 파일 없이 dict 하나로 지을 때. 펼침은 `Load` 와 같음.
-            folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더. 비면 cwd.
+            meta_folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더. 비면 cwd.
         """
         self._meta: dict[str, Any] = {}
         if meta is not None:
-            self._Overlay(self._meta, meta, Path(folder) if folder is not None else Path.cwd(), frozenset())
+            _Overlay(self._meta, meta, Path(meta_folder) if meta_folder is not None else Path.cwd())
 
     def Load(self, path: str | Path) -> None:
         """root 설정 파일 하나를 meta 에 겹침 - dict 는 안쪽까지, 그 밖은 바꿈. 확장자로 형식을 고름.
@@ -153,8 +154,8 @@ class Config_Space:
             ValueError: 못 읽음, 최상위가 dict 아님, 지원 안 하는 확장자, `file@` 순환.
             KeyError: `config@` 의 등록 이름이 `CONFIGS` 에 없음.
         """
-        _data = self._Expand(f"{FILE_PREFIX}{path}", Path.cwd(), frozenset())
-        self._Overlay(self._meta, _data, Path.cwd(), frozenset())
+        _data = _Expand(f"{FILE_PREFIX}{path}", Path.cwd(), frozenset())
+        _Overlay(self._meta, _data, Path.cwd())
 
     def Override(self, dotlist: list[str]) -> None:
         """`경로=값` 들로 차례로 그 자리 값을 바꿈. 값은 YAML 스칼라 규칙(`50` -> int, `true` -> bool). 검사는 지을 때.
@@ -175,17 +176,23 @@ class Config_Space:
                 _node = _node.setdefault(_part, {})
                 if not isinstance(_node, dict):
                     raise ValueError(f"{_key}: '{_part}' holds a value, not a mapping")
-            _node[_parts[-1]] = self._Expand(yaml.safe_load(_raw), Path.cwd(), frozenset())
+            _node[_parts[-1]] = _Expand(yaml.safe_load(_raw), Path.cwd(), frozenset())
 
-    def Get(self, at: str = "") -> Any:
+    def Get(self, at: str = "", raw: bool = False) -> Any:
         """`at` 의 값에서 `${경로}` 를 푼 사본. 비면 meta 전체.
 
         값 전체가 참조 하나면 대상 그대로, 섞이면 글. 참조한 값 안의 참조도 풂. list 는 원소마다 - 순번 경로는 없음.
+
+        Args:
+            at: 경로. 비면 meta 전체.
+            raw: 참조를 안 풀고 적힌 그대로의 사본.
 
         Raises:
             KeyError: `at` 이나 참조한 경로 없음.
             ValueError: 참조 순환.
         """
+        if raw:
+            return copy.deepcopy(self._At(at))
         def _Value(value: Any, stack: tuple[str, ...]) -> Any:
             if isinstance(value, dict):
                 return {_k: _Value(_v, stack) for _k, _v in value.items()}
@@ -239,46 +246,49 @@ class Config_Space:
             _node = _node[_part]
         return _node
 
-    @staticmethod
-    def _Overlay(base: dict[str, Any], over: dict[str, Any], folder: Path, seen: frozenset[Path]) -> dict[str, Any]:
-        """`over` 를 펼쳐 `base` 에 겹침 - dict 는 안쪽까지, 그 밖(펼친 `file@`, `config@` 포함)은 바꿈.
 
-        Args:
-            folder: `file@` 상대 경로의 기준.
-            seen: 지금 펼치는 파일들 - 순환 확인.
-        """
-        for _key, _value in over.items():
-            if isinstance(_value, dict):
-                _node = base.get(_key)
-                if not isinstance(_node, dict):
-                    _node = base[_key] = {}
-                Config_Space._Overlay(_node, _value, folder, seen)
-            else:
-                base[_key] = Config_Space._Expand(_value, folder, seen)
-        return base
 
-    @staticmethod
-    def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
-        """값 하나를 펼침 - `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`. dict, list 는 안쪽까지."""
-        if isinstance(value, dict):
-            return Config_Space._Overlay({}, value, folder, seen)
-        if isinstance(value, list):
-            return [Config_Space._Expand(_v, folder, seen) for _v in value]
-        if not isinstance(value, str):
-            return value
+def _Overlay(
+    base: dict[str, Any], over: dict[str, Any], folder: Path, seen: frozenset[Path] = frozenset(),
+) -> dict[str, Any]:
+    """`over` 를 펼쳐 `base` 에 겹침 - dict 는 안쪽까지, 그 밖(펼친 `file@`, `config@` 포함)은 바꿈.
 
-        if value.startswith(FILE_PREFIX):
-            _path = (folder / value[len(FILE_PREFIX):]).resolve()
-            if _path in seen:
-                raise ValueError(f"{_path}: file reference cycle")
-            if not _path.is_file():
-                raise FileNotFoundError(f"{_path}: config file not found")
-            _ok, _data = Read_from(_path)
-            if not _ok or not isinstance(_data, dict):
-                raise ValueError(f"{_path}: cannot read a mapping")
-            return Config_Space._Overlay({}, _data, _path.parent, seen | {_path})
-        if value.startswith(CONFIG_PREFIX):
-            _name = value[len(CONFIG_PREFIX):]
-            CONFIGS.Get(_name)
-            return {"config_type": _name}
+    Args:
+        folder: `file@` 상대 경로의 기준.
+        seen: 지금 펼치는 파일들 - 순환 확인.
+    """
+    for _key, _value in over.items():
+        if isinstance(_value, dict):
+            _node = base.get(_key)
+            if not isinstance(_node, dict):
+                _node = base[_key] = {}
+            _Overlay(_node, _value, folder, seen)
+        else:
+            base[_key] = _Expand(_value, folder, seen)
+    return base
+
+
+def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
+    """값 하나를 펼침 - `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`. dict, list 는 안쪽까지."""
+    if isinstance(value, dict):
+        return _Overlay({}, value, folder, seen)
+    if isinstance(value, list):
+        return [_Expand(_v, folder, seen) for _v in value]
+    if not isinstance(value, str):
         return value
+
+    if value.startswith(FILE_PREFIX):
+        _path = (folder / value[len(FILE_PREFIX):]).resolve()
+        if _path in seen:
+            raise ValueError(f"{_path}: file reference cycle")
+        if not _path.is_file():
+            raise FileNotFoundError(f"{_path}: config file not found")
+        _ok, _data = Read_from(_path)
+        if not _ok or not isinstance(_data, dict):
+            raise ValueError(f"{_path}: cannot read a mapping")
+        return _Overlay({}, _data, _path.parent, seen | {_path})
+    if value.startswith(CONFIG_PREFIX):
+        _name = value[len(CONFIG_PREFIX):]
+        CONFIGS.Get(_name)
+        return {"config_type": _name}
+    return value

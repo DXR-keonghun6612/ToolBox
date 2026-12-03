@@ -33,7 +33,7 @@ graph RL
     launcher -->|Config 구조 상속| unit
     launcher -->|space - meta| config
     launcher -->|JOB_REGISTRY| registry
-    launcher -->|launcher 설정 파일| file
+    launcher -->|launcher 설정 - 파일, dict| config
     launcher -->|프로세스로 띄움| job
     launcher -->|자기 기록 선언| log
 ```
