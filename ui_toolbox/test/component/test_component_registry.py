@@ -14,7 +14,7 @@ from ui_toolbox.component import REGISTRY, register
 #: 표에 있어야 할 것.
 _CONTROLS = ["Bool_check", "Bool_toggle", "Int_spin", "Float_spin", "Int_slider", "Float_slider", "Str_text",
              "List_text", "Path_text", "Paths_text", "Choice_combo", "Choice_radio", "Choices_check", "Readout"]
-_OTHERS = ["Table_view", "Tree_view", "Progress_bar", "Raster_editor", "Fold"]
+_OTHERS = ["Table_view", "Tree_view", "Progress_bar", "Raster_editor", "Line", "Head", "Section"]
 
 
 def test_registry_flow():

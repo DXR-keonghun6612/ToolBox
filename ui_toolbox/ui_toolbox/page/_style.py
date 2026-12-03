@@ -11,7 +11,7 @@ from typing import Any
 
 from PySide6.QtGui import QColor, QPalette
 
-__all__ = ["PALETTE", "RULES", "TOKENS", "Base", "Palette", "Tokens"]
+__all__ = ["PALETTE", "PALETTE_DISABLED", "RULES", "TOKENS", "Base", "Palette", "Tokens"]
 
 #: 기본 토큰.
 TOKENS: dict[str, Any] = {
@@ -21,6 +21,7 @@ TOKENS: dict[str, Any] = {
     "accent": "#2a82da",    "accent_fg": "#000000",
     "warn": "#ff5050",      "muted": "#888888",
     "surface": "#1a1a1a",   "border": "#333333",
+    "disabled": "#666666",
 }
 
 #: `QPalette` 역할 -> 토큰 이름.
@@ -31,6 +32,11 @@ PALETTE: dict[str, str] = {
     "Text": "fg",             "Button": "control_bg",
     "ButtonText": "fg",       "BrightText": "warn",
     "Highlight": "accent",    "HighlightedText": "accent_fg",
+}
+
+#: 비활성 위젯의 `QPalette` 역할 -> 토큰 이름. 없는 역할은 `PALETTE` 그대로.
+PALETTE_DISABLED: dict[str, str] = {
+    "WindowText": "disabled", "Text": "disabled", "ButtonText": "disabled",
 }
 
 #: 공통 style - selector -> 속성. 값의 `{이름}` 은 토큰.
@@ -55,10 +61,12 @@ def Tokens(**over: Any) -> dict[str, Any]:
 
 
 def Palette(tokens: dict[str, Any]) -> QPalette:
-    """토큰 -> `QPalette`."""
+    """토큰 -> `QPalette`. 비활성 글자는 `PALETTE_DISABLED`."""
     _p = QPalette()
     for _role, _name in PALETTE.items():
         _p.setColor(getattr(QPalette.ColorRole, _role), QColor(tokens[_name]))
+    for _role, _name in PALETTE_DISABLED.items():
+        _p.setColor(QPalette.ColorGroup.Disabled, getattr(QPalette.ColorRole, _role), QColor(tokens[_name]))
     return _p
 
 

@@ -1,10 +1,27 @@
-"""묶음 - key -> 객체. container 마다 셋(`items`, `link`, `action`)."""
+"""묶음 - key -> 객체. container 마다 셋(`items`, `link`, `action`). 영역 이름 검사 - 이름이 보이는 key 인가."""
 
 from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["Names"]
+__all__ = ["Check_regions", "Names"]
+
+
+def Check_regions(checks: list[tuple[str, set[str], frozenset[str], set[str]]]) -> None:
+    """component 가 낼 영역 이름마다 보이는 key 인가 - 위 node 들의 link key, 또는 그 page 의 items key.
+
+    Args:
+        checks: (자리, 낼 영역 이름, 보이는 link key, 그 page 의 items key) 목록. 다 지은 뒤 - 모든 key 를 안 뒤.
+
+    Raises:
+        KeyError: 어느 쪽 key 도 아닌 이름이 있을 때.
+    """
+    for _where, _regions, _links, _page_keys in checks:
+        _lost = sorted(_r for _r in _regions if _r not in _links and _r not in _page_keys)
+        if _lost:
+            raise KeyError(
+                f"{_where}: unknown regions {_lost} - visible links {sorted(_links)}, page items {sorted(_page_keys)}"
+            )
 
 
 class Names:

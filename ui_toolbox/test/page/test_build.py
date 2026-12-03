@@ -1,4 +1,5 @@
-"""build - config 를 읽어 짓고 놓는 흐름. 배치, 묶음과 경로 찾기, link, action, items 파일, 영역 이름, style, 실패 갈래.
+"""build - config 를 읽어 짓고 놓는 흐름. 배치, 묶음과 경로 찾기, link, action, items 파일, 영역 이름, style, 짓는 차례,
+실패 갈래.
 
 입력 `test/resource/page/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
 """
@@ -11,7 +12,8 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QSplitter, QTabWidget, QWidget
 
-from ui_toolbox.component import Fold, Table_view, Tree_view
+from ui_toolbox.component import Section, Table_view, Tree_view, register
+from ui_toolbox.component.layout._adapter import Adapter
 from ui_toolbox.page import Fill, Popup
 
 _RESOURCE = Path(__file__).parents[1] / "resource" / "page"
@@ -30,8 +32,8 @@ _CONFIG = {
             "class": "qt_QTabWidget",
             "items": {
                 "list": {"class": "qt_QVBoxLayout", "args": {"spacing": 3}, "items": {"table": _TABLE}},
-                "side": {"title": "Side view", "class": "Fold",
-                         "items": {"memo": {"title": "Memo", "class": "qt_QLabel", "args": {"text": "m"}}}},
+                "side": {"title": "Side view", "class": "Section", "args": {"title": "Memo"},
+                         "items": {"memo": {"class": "qt_QLabel", "args": {"text": "m"}}}},
             },
         },
         "detail": {"class": "qt_QVBoxLayout", "items": "detail.yaml"},
@@ -45,6 +47,50 @@ _CONFIG = {
         },
     },
     "style": {"Table_view": {"font-size": "12px"}, "records table": {"color": "red"}},
+}
+
+
+@register
+class Probe_leaf(QWidget):
+    """생성자가 받은 부모를 남김."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.born_parent = parent
+
+
+class Probe_adapter(Adapter):
+    """넣을 때 자식이 이미 채워졌는지 남김."""
+
+    @classmethod
+    def Add(cls, holder: QWidget, child: QWidget, title: str, place: dict) -> None:
+        holder.seen.append((title, child.findChild(Probe_leaf) is not None))
+
+
+@register
+class Probe_host(QWidget):
+    """제 adapter 로 자식을 받음."""
+
+    ADAPTER = Probe_adapter
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.seen: list[tuple[str, bool]] = []
+
+
+_ORDER = {
+    "class": "qt_QVBoxLayout",
+    "items": {
+        "host": {
+            "class": "qt_QVBoxLayout",
+            "items": {
+                "probe": {
+                    "class": "Probe_host",
+                    "items": {"inner": {"class": "qt_QVBoxLayout", "items": {"leaf": {"class": "Probe_leaf"}}}},
+                },
+            },
+        },
+    },
 }
 
 
@@ -72,7 +118,7 @@ def test_build_flow():
     assert [_records.tabText(_i) for _i in range(_records.count())] == ["list", "Side view"], "layout: tab text"
     assert _records.items.list.layout().spacing() == 3, "layout: QLayout constructor args"
     _side = _records.items.side
-    assert isinstance(_side, Fold) and _side.widget(0).head.text() == "Memo", "layout: fold head = title"
+    assert isinstance(_side, Section) and _side.title() == "Memo", "layout: section title"
 
     # 단계 : items 파일 - 그 node 를 적은 파일의 폴더 기준
     assert _page.items.find("detail.note").text() == "detail", "items file: note"
@@ -100,6 +146,12 @@ def test_build_flow():
     assert _pick.styleSheet() == _page.styleSheet(), "style: popup is a window - gets what it receives"
     assert _records.styleSheet() == "", "style: no sheet without own style"
 
+    # 단계 : 짓는 차례 - 부모를 주며 생성, 채운 뒤 넣음
+    _probe = _fill(_ORDER).items.find("host.probe")
+    _inner = _probe.items.inner
+    assert _inner.items.leaf.born_parent is _inner, "order: parent known at construction"
+    assert _probe.seen == [("inner", True)], "order: host gets a filled child"
+
 
 def _bad(config: dict, error: type, case: str) -> None:
     with pytest.raises(error):
@@ -120,14 +172,16 @@ def test_build_fail_flow():
     _bad({**_layout, "items": {"part": {"class": "Nothing"}}}, KeyError, "unregistered class")
     _bad({**_layout, "items": {"part": {"class": "qt_Nothing"}}}, KeyError, "not in PySide6")
     _bad({**_layout, "items": {"part": {"args": {}}}}, ValueError, "no class")
+    _bad({**_layout, "items": {"part": {"class": "qt_QLabel", "args": {"parent": None}}}}, ValueError, "parent in args")
     _bad({**_layout, "items": {"part": {**_layout, "items": {"inner": {"class": "qt_QLabel", "args": {"nope": 1}}}}}},
          TypeError, "constructor args")
 
     # 실패 갈래 : key
     _bad({**_layout, "items": {"find": _layout}}, KeyError, "Names method name")
     _bad({**_layout, "items": {"_x": _layout}}, ValueError, "leading underscore")
-    _bad({**_layout, "items": {"part": {**_layout, "items": {"inner": {"class": "qt_QLabel", "items": {}}}}}},
-         ValueError, "items on a non-layout node")
+    _bad({**_layout, "items": {"part": {**_layout, "items": {
+        "inner": {"class": "qt_QLabel", "items": {"x": {"class": "qt_QLabel"}}}
+    }}}},  ValueError, "items on a non-layout node")
 
     # 실패 갈래 : link
     _bad({**_layout, "link": {"p": {"class": "qt_QLabel"}}}, TypeError, "link class neither layout nor popup")
@@ -147,7 +201,7 @@ def test_build_fail_flow():
 
     # 실패 갈래 : items 파일, style
     _bad({**_layout, "items": "nothing.yaml"}, ValueError, "missing file")
-    _bad({**_layout, "items": {"Fold": _layout}, "style": {"Fold": {"color": "red"}}}, KeyError,
+    _bad({**_layout, "items": {"Section": _layout}, "style": {"Section": {"color": "red"}}}, KeyError,
          "selector both key and class name")
 
 

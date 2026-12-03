@@ -1,16 +1,19 @@
-"""builder - config node 를 읽어 위젯을 짓고 놓음. 찾기는 `_find`, 배치는 `_place`, 묶음은 `_names`, style 은 `_sheet`.
+"""builder - config node 를 읽어 짓고 놓는 차례만 앎. 읽기는 `_node`, 찾기와 짓기는 `_make`, Qt 상자의 adapter 는 `_qt`,
+놓기와 접기는 `_place`, 묶음은 `_names`, style 은 `_sheet`. Qt 클래스 이름을 모름.
 
-page 의 popup 클래스(`Popup`, `Progress_popup`)를 앎 - link 에 지음. page 구성(`Main`)이 `Fill` 을 씀.
+page 구성(`Main`)이 `Fill` 을 씀.
 
 node
-- 칸은 일곱 - `title`, `class`, `args`, `items`, `link`, `action`, `style`. 모르는 칸은 실패
+- 칸은 여덟 - `title`, `class`, `args`, `place`, `items`, `link`, `action`, `style`. 모르는 칸은 실패
 - node 마다 `style` -> `link` -> `action` -> `items` 차례 - 적은 차례와 상관없음
-- `args` 는 `class` 의 생성자 인자 그대로
-- `title` 은 부모의 배치가 읽음. 창(root, popup)은 창 제목. 없으면 key
+- `args` 는 생성자 인자. 자식을 받는 클래스의 단순 인자(`vertical` 등)는 adapter 가 빼서 처리
+- `place` 는 부모가 놓을 때 읽음 - 키는 부모의 adapter 가 정함. root, link 는 비어야 함
+- `title` 은 부모의 adapter 가 읽음. 창(root, popup)은 창 제목. 없으면 key
 
-배치
-- `class` 가 배치면 container. `items`, `link`, `action` 은 container 만
-- root 의 `class` 는 배치, root `items` 바로 아래는 container 만. popup 은 component 를 바로 둬도 됨
+짓는 차례
+- 선언(`Node`) -> 부모를 주며 생성 -> 자식을 채움 -> 부모의 adapter 로 넣기
+- 자식을 받는 클래스(adapter 가 있는 것)만 container. `items`, `link`, `action` 은 container 만
+- root 의 `class` 는 container, root `items` 바로 아래는 container 만. popup 은 component 를 바로 둬도 됨
 - `items` 는 맵 또는 yaml 경로 - 경로는 그 node 를 적은 파일의 폴더 기준, 파일에는 `items` 맵만
 
 key
@@ -22,7 +25,7 @@ key
   아니면 실패. link 는 적은 node 아래에서만 보임
 
 link
-- 늘 popup - `class` 가 배치면 `Popup` 을 지어 그 `body` 에 걺(`args` 는 `Popup` 의 것), `QDialog` 면 그대로
+- 늘 popup - `class` 가 자식을 받으면 `Popup` 을 지어 그 `body` 에 걺(`args` 는 `Popup` 의 것), `QDialog` 면 그대로
 - Qt 부모는 link 를 적은 node - 창 꼴은 지킴, 부모 배치에 안 듦
 
 action
@@ -37,65 +40,21 @@ style
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDialog, QLayout, QMenu, QWidget
-from python_toolbox.file import Make_dict_from
+from PySide6.QtWidgets import QWidget
 
-from .._popup import Popup
-from ._find import Find, Find_at, Is_host, Is_layout
-from ._names import Names
-from ._place import Arrange, Make, Place
+from ...component.layout._adapter import Adapter
+from ._make import Adapter_of, Find, Find_at, Install, Make, Make_menu, Make_window
+from ._names import Check_regions, Names
+from ._node import FIELDS, ROOT, Action, Node, Read_node
+from ._place import Bar, Put
 from ._sheet import Cascade, Sheet
 
-__all__ = ["FIELDS", "Fill", "Find", "Names", "Sheet"]
-
-#: 실패 글자의 경로 맨 앞 - root node.
-ROOT = "root"
-
-#: node 칸.
-FIELDS = ("title", "class", "args", "items", "link", "action", "style")
-
-#: action 의 첫 단 - 붙는 자리.
-PLACES = ("menu", "context")
-
-#: action node 칸 - `items` 가 있으면 하위 메뉴.
-_ACTION_FIELDS = ("title", "args", "items")
+__all__ = ["FIELDS", "Fill", "Find", "Names", "Node", "Sheet"]
 
 
-# ── 검사 ──────────────────────────────────────────────────────────────────────
-def _key(key: Any, where: str) -> None:
-    """key 는 속성 이름이 되는 글자 - `_` 로 시작 안 함.
-
-    Raises:
-        ValueError: 아닐 때.
-    """
-    if not isinstance(key, str) or not key.isidentifier() or key.startswith("_"):
-        raise ValueError(f"{where}: key must be an identifier not starting with '_' - got {key!r}")
-
-
-def _node(node: Any, where: str) -> dict:
-    """node 칸 검사.
-
-    Raises:
-        TypeError: node 가 맵이 아닐 때, 칸의 자료형이 어긋날 때.
-        ValueError: 모르는 칸일 때.
-    """
-    if not isinstance(node, dict):
-        raise TypeError(f"{where}: node must be a map - got {type(node).__name__}")
-    _unknown = [_k for _k in node if _k not in FIELDS]
-    if _unknown:
-        raise ValueError(f"{where}: unknown fields {_unknown} - known {list(FIELDS)}")
-    for _f, _want in (("title", str), ("class", str), ("args", dict), ("link", dict), ("action", dict),
-                      ("style", dict), ("items", (dict, str))):
-        if _f in node and not isinstance(node[_f], _want):
-            raise TypeError(f"{where}.{_f}: wrong type - got {type(node[_f]).__name__}")
-    return node
-
-
-def _attach(owner: Any, key: str, value: Any, where: str) -> None:
+def _attach(owner: object, key: str, value: object, where: str) -> None:
     """`owner.key = value`.
 
     Raises:
@@ -104,6 +63,17 @@ def _attach(owner: Any, key: str, value: Any, where: str) -> None:
     if hasattr(owner, key):
         raise KeyError(f"{where}: {key!r} clashes with a {type(owner).__name__} name")
     setattr(owner, key, value)
+
+
+def _container_only(node: Node, where: str) -> None:
+    """container 가 아닌 node 에 `items`, `link`, `action` 이 없나.
+
+    Raises:
+        ValueError: 있을 때.
+    """
+    _only = [_f for _f in ("items", "link", "action") if getattr(node, _f)]
+    if _only:
+        raise ValueError(f"{where}: {_only} need a layout class - got {node.cls!r}")
 
 
 # ── 짓기 ──────────────────────────────────────────────────────────────────────
@@ -115,175 +85,98 @@ class _Build:
         self.keys: set[str] = set()
         self.checks: list[tuple[str, set[str], frozenset[str], set[str]]] = []
 
-    def fill(self, widget: QWidget, place: Place, node: dict, base: Path, style: dict, where: str,
-             window: bool, title: str | None, links: frozenset[str], page_keys: set[str]) -> None:
+    def fill(
+        self, widget: QWidget, holder: QWidget, adapter: type[Adapter], node: Node, style: dict, where: str,
+        window: bool, title: str | None, links: frozenset[str], page_keys: set[str],
+    ) -> None:
         """container 하나를 채움 - `style` -> `link` -> `action` -> `items`.
 
         Args:
+            widget: 묶음, style, 창 제목이 붙는 위젯.
+            holder: 자식을 받는 위젯 - 보통 `widget`, root 와 popup 본문에서는 그 안의 것일 수 있음.
+            adapter: `holder` 의 adapter.
             links: 위 node 들의 link key - 이 node 아래에서 영역 이름으로 보임.
             page_keys: 이 page(root 또는 popup)의 items key - 다 지은 뒤 영역 이름 검사에 씀.
         """
-        _style = Cascade(style, node["style"], where) if "style" in node else style
-        if window or "style" in node:
+        _style = Cascade(style, node.style, where) if node.style else style
+        if window or node.style:
             self.sheets.append((widget, _style))
-        _title = node.get("title", title)
+        _title = node.title if node.title is not None else title
         if window and _title:
             widget.setWindowTitle(_title)
         for _attr in ("items", "link", "action"):
             _attach(widget, _attr, Names(), where)
 
-        _links = links | frozenset(node.get("link", {}))
-        for _key_, _sub in node.get("link", {}).items():
-            self.link(widget, _key_, _sub, base, _style, f"{where}.link", _links)
-        for _at, _tree in node.get("action", {}).items():
-            self.action(widget, place, _at, _tree, f"{where}.action")
-        _items, _base = self.items(node.get("items", {}), base, where)
-        for _key_, _sub in _items.items():
-            self.item(widget, place, _key_, _sub, _base, _style, f"{where}.items", _links, page_keys)
+        _links = links | frozenset(node.link)
+        for _key_, _sub in node.link.items():
+            self.link(widget, _key_, _sub, _style, f"{where}.link", _links)
+        for _at, _tree in node.action.items():
+            self.action(widget, holder, adapter, _at, _tree, f"{where}.action")
+        for _key_, _sub in node.items.items():
+            self.item(widget, holder, adapter, _key_, _sub, _style, f"{where}.items", _links, page_keys)
 
-    def items(self, value: dict | str, base: Path, where: str) -> tuple[dict, Path]:
-        """`items` - 맵, 또는 맵을 담은 파일 경로(그 node 를 적은 파일의 폴더 기준).
-
-        Raises:
-            ValueError: 파일을 못 읽을 때, 담긴 것이 맵이 아닐 때.
-        """
-        if isinstance(value, dict):
-            return value, base
-        _path = base / value
-        _ok, _data = Make_dict_from(_path)
-        if not _ok or not isinstance(_data, dict):
-            raise ValueError(f"{where}.items: cannot read a map from {_path}")
-        return _data, _path.parent
-
-    def item(self, owner: QWidget, place: Place, key: str, sub: Any, base: Path, style: dict,
-             where: str, links: frozenset[str], page_keys: set[str]) -> None:
-        """배치에 드는 node 하나."""
-        _key(key, where)
+    def item(
+        self, owner: QWidget, holder: QWidget, adapter: type[Adapter], key: str, sub: Node, style: dict,
+        where: str, links: frozenset[str], page_keys: set[str],
+    ) -> None:
+        """배치에 드는 node 하나 - 부모를 주며 생성, 채움, 부모의 adapter 로 넣기."""
         _where = f"{where}.{key}"
-        _sub = _node(sub, _where)
-        if "class" not in _sub:
-            raise ValueError(f"{_where}: no class")
-        _cls = Find_at(_sub["class"], _where)
-        _args = _sub.get("args", {})
-        if issubclass(_cls, QLayout):
-            _child = QWidget()
-            _place: Place | None = Arrange(_child, _cls, _args, _where)
-        elif Is_host(_cls):
-            _child = Make(_cls, _args, _where)
-            _place = Place(None, _child)
-        elif issubclass(_cls, QWidget):
-            _child = Make(_cls, _args, _where)
-            _place = None
-        else:
-            raise TypeError(f"{_where}: items class must be a widget or layout - got {_cls.__name__}")
+        _cls = Find_at(sub.cls, _where)
+        _own = Adapter_of(_cls)
+        _child = Make(_cls, sub.args, _where, holder)
         owner.items.put(key, _child, _where)
         _child.setObjectName(key)
-        place.add(_child, _sub.get("title", key))
         self.keys.add(key)
         page_keys.add(key)
         if callable(getattr(_child, "regions", None)):
             self.checks.append((_where, set(_child.regions()), links, page_keys))
-        if _place is not None:
-            self.fill(_child, _place, _sub, base, style, _where, window=False, title=None,
-                      links=links, page_keys=page_keys)
-            return
-        _only = [_f for _f in ("items", "link", "action") if _f in _sub]
-        if _only:
-            raise ValueError(f"{_where}: {_only} need a layout class - got {_sub['class']!r}")
-        if "style" in _sub:
-            self.sheets.append((_child, Cascade(style, _sub["style"], _where)))
+        if _own is not None:
+            self.fill(
+                _child, _child, _own, sub, style, _where, window=False, title=None, links=links, page_keys=page_keys,
+            )
+        else:
+            _container_only(sub, _where)
+            if sub.style:
+                self.sheets.append((_child, Cascade(style, sub.style, _where)))
+        Put(holder, adapter, _child, sub.title if sub.title is not None else key, sub.place, _where)
 
-    def link(self, owner: QWidget, key: str, sub: Any, base: Path, style: dict, where: str,
+    def link(self, owner: QWidget, key: str, sub: Node, style: dict, where: str,
              links: frozenset[str]) -> None:
         """배치에 안 드는 node 하나 - 늘 popup."""
-        _key(key, where)
         _where = f"{where}.{key}"
-        _sub = _node(sub, _where)
-        if "class" not in _sub:
-            raise ValueError(f"{_where}: no class - expected a layout or popup class")
-        _cls = Find_at(_sub["class"], _where)
-        _args = _sub.get("args", {})
-        if Is_layout(_cls):
-            _pop = Make(Popup, _args, _where)
-            _place: Place | None = Arrange(_pop.body, _cls, {}, _where)
-        elif issubclass(_cls, QDialog):
-            _pop = Make(_cls, _args, _where)
-            _place = None
-        else:
-            raise TypeError(f"{_where}: link class must be a layout or popup class - got {_cls.__name__}")
+        if sub.place:
+            raise ValueError(f"{_where}.place: a link is not placed - remove place")
+        _pop, _holder, _adapter = Make_window(Find_at(sub.cls, _where), sub.args, _where)
         _pop.setParent(owner, _pop.windowFlags())          # 창 꼴을 지킴 - 부모 배치에 안 듦
         _pop.setObjectName(key)
         owner.link.put(key, _pop, _where)
         self.keys.add(key)
-        if _place is not None:
-            self.fill(_pop, _place, _sub, base, style, _where, window=True, title=key,
-                      links=links, page_keys=set())
+        if _adapter is not None:
+            self.fill(_pop, _holder, _adapter, sub, style, _where, window=True, title=key, links=links, page_keys=set())
             return
-        _only = [_f for _f in ("items", "link", "action") if _f in _sub]
-        if _only:
-            raise ValueError(f"{_where}: {_only} need a layout class - got {_sub['class']!r}")
-        _style = Cascade(style, _sub["style"], _where) if "style" in _sub else style
+        _container_only(sub, _where)
+        _style = Cascade(style, sub.style, _where) if sub.style else style
         self.sheets.append((_pop, _style))
-        _pop.setWindowTitle(_sub.get("title", key))
+        _pop.setWindowTitle(sub.title if sub.title is not None else key)
 
-    def action(self, owner: QWidget, place: Place, at: str, tree: Any, where: str) -> None:
-        """action 첫 단 하나 - 붙는 자리.
-
-        Raises:
-            ValueError: 모르는 자리일 때.
-        """
+    def action(
+        self, owner: QWidget, holder: QWidget, adapter: type[Adapter], at: str, tree: dict[str, Action], where: str,
+    ) -> None:
+        """action 첫 단 하나 - 붙는 자리. 자리 이름은 `Read_node` 가 검사함."""
         if at == "menu":
-            _host = place.menu_bar(where.rsplit(".", 1)[0])
-        elif at == "context":
+            _host = Bar(holder, adapter, where.rsplit(".", 1)[0])
+        else:
             owner.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
             _host = owner
-        else:
-            raise ValueError(f"{where}: unknown place {at!r} - known {list(PLACES)}")
-        self.menu(owner, _host, tree, f"{where}.{at}")
-
-    def menu(self, owner: QWidget, host: QWidget, tree: Any, where: str) -> None:
-        """메뉴 하나를 채움 - `items` 가 있으면 하위 메뉴, 없으면 action."""
-        if not isinstance(tree, dict):
-            raise TypeError(f"{where}: expected a map - got {type(tree).__name__}")
-        for _k, _sub in tree.items():
-            _key(_k, where)
-            _where = f"{where}.{_k}"
-            if not isinstance(_sub, dict):
-                raise TypeError(f"{_where}: expected a map - got {type(_sub).__name__}")
-            _unknown = [_f for _f in _sub if _f not in _ACTION_FIELDS]
-            if _unknown:
-                raise ValueError(f"{_where}: unknown fields {_unknown} - known {list(_ACTION_FIELDS)}")
-            _title = _sub.get("title", _k)
-            if "items" in _sub:
-                if "args" in _sub:
-                    raise ValueError(f"{_where}: a submenu takes no args")
-                _menu = QMenu(_title, owner)
-                _menu.setObjectName(_k)
-                host.addAction(_menu.menuAction())
-                self.menu(owner, _menu, _sub["items"], f"{_where}.items")
-                continue
-            _args = _sub.get("args", {})
-            if not isinstance(_args, dict):
-                raise TypeError(f"{_where}.args: expected a map - got {type(_args).__name__}")
-            try:
-                _act = QAction(_title, owner, **_args)
-            except (TypeError, AttributeError) as _e:
-                raise TypeError(f"{_where}: cannot build QAction({_args}) - {_e}") from _e
-            owner.action.put(_k, _act, f"{_where} (one per node across places and submenus)")
-            _act.setObjectName(_k)
-            host.addAction(_act)
+        Make_menu(owner, _host, tree, f"{where}.{at}")
 
     def apply(self) -> None:
         """다 지은 뒤 - 영역 이름을 검사하고 시트를 걺. 모든 key 를 안 뒤라 둘 다 여기서.
 
         Raises:
-            KeyError: component 가 낼 영역 이름이 보이는 link key 도, 그 page 의 items key 도 아닐 때.
+            KeyError: `Check_regions` 와 같음.
         """
-        for _where, _regions, _links, _page_keys in self.checks:
-            _lost = sorted(_r for _r in _regions if _r not in _links and _r not in _page_keys)
-            if _lost:
-                raise KeyError(f"{_where}: unknown regions {_lost} - visible links {sorted(_links)}, "
-                               f"page items {sorted(_page_keys)}")
+        Check_regions(self.checks)
         for _w, _style in self.sheets:
             _w.setStyleSheet(Sheet(_style, self.keys))
 
@@ -302,18 +195,17 @@ def Fill(widget: QWidget, config: dict, base: str | Path = ".", style: dict | No
         ValueError: 모르는 칸, 모르는 자리, 잘못된 key, 파일을 못 읽을 때, root items 에 container 가 아닌 것.
         KeyError: 없는 이름, 겹치는 key, 없는 영역 이름일 때.
     """
-    _root = _node(config, ROOT)
-    if "class" not in _root:
-        raise ValueError(f"{ROOT}: no class - expected the root layout")
-    _cls = Find_at(_root["class"], ROOT)
-    if not Is_layout(_cls):
-        raise TypeError(f"{ROOT}: class must be a layout - got {_cls.__name__}")
-    for _k, _sub in (_root["items"] if isinstance(_root.get("items"), dict) else {}).items():
+    _root = Read_node(config, Path(base))
+    if _root.place:
+        raise ValueError(f"{ROOT}.place: the root is not placed - remove place")
+    for _k, _sub in _root.items.items():
         _where = f"{ROOT}.items.{_k}"
-        if isinstance(_sub, dict) and "class" in _sub and not Is_layout(Find_at(_sub["class"], _where)):
-            raise ValueError(f"{_where}: root items must be containers - got {_sub['class']!r}")
+        if Adapter_of(Find_at(_sub.cls, _where)) is None:
+            raise ValueError(f"{_where}: root items must be containers - got {_sub.cls!r}")
+    _holder, _adapter = Install(widget, Find_at(_root.cls, ROOT), _root.args, ROOT)
     _job = _Build()
-    _place = Arrange(widget, _cls, _root.get("args", {}), ROOT)
-    _job.fill(widget, _place, _root, Path(base), dict(style or {}), ROOT, window=True, title=None,
-              links=frozenset(), page_keys=set())
+    _job.fill(
+        widget, _holder, _adapter, _root, dict(style or {}), ROOT, window=True, title=None, links=frozenset(),
+        page_keys=set(),
+    )
     _job.apply()
