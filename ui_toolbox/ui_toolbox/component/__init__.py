@@ -17,7 +17,7 @@ from .control._number import Float_slider, Float_spin, Int_slider, Int_spin
 from .control._readout import Readout
 from .control._text import List_text, Path_text, Paths_text, Str_text
 from .editor.raster._editor import Raster_editor
-from .layout._fold import Fold
+from .layout._section import Fold
 from .progress._bar import Progress_bar
 from .table._view import Table_view
 from .tree._view import Tree_view

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtWidgets import QLabel
 
-from ui_toolbox.component.layout._fold import _MAX_H, Fold
+from ui_toolbox.component.layout._section import _MAX_H, Fold
 
 
 def test_fold_flow():
