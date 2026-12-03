@@ -75,7 +75,7 @@ graph RL
 | [`page/_progress.py`](ui_toolbox/page/_progress.py) | 진행 막대 · 상태 줄 · 로그 칸 · 멈춤 신호 · 잠금. 받는 것(`begin`, `report`, `line`, `end`)은 어느 스레드에서 와도 GUI 스레드로. 기록 파일 따라 읽기 - JSON 줄마다 로그 칸, launcher 의 `job ended` 수로 진행 | 작업 - 무엇을 돌리는가 |
 | [`page/_main.py`](ui_toolbox/page/_main.py) | root page - config 를 central widget 에, root 묶음, 닫힐 때 멈출 것. `launcher` 멤버, `launch` - 작업 스레드에서 `Run`, 멈춤과 닫기는 `Stop` | 상태, 입력의 뜻, 어느 launcher 인가 |
 | [`page/_style.py`](ui_toolbox/page/_style.py) | 토큰 -> palette · 공통 style 객체 | 어느 위젯이 무엇인가 |
-| [`app.py`](ui_toolbox/app.py) | 앱 수명 - palette, page 띄우기, 루프 | 무엇을 띄우는가 |
+| [`app.py`](ui_toolbox/app.py) | 앱 수명 - palette, page 띄우기, 루프. 앱 설정 파일 - 없으면 설정 클래스의 기본값으로 짓고 씀 | 무엇을 띄우는가, 설정의 칸 |
 
 - 방향 `component` <- `page` <- `app`. 아래는 위를 모름
 - `page/` 바로 아래는 page 구성 셋(`Main`, `Popup`, `Progress_popup`)과 공통 style, 짓는 과정은 `page/builder/`. builder 는 link 에 지을
@@ -143,6 +143,7 @@ graph RL
 - 모두 PySide6. 빌드는 [`pyproject.toml`](pyproject.toml) 하나 - 무는 것을 갈래로 안 가름
 - python_toolbox 는 같은 저장소의 `HUB` 에서 받음
 - 실행 진입은 `app.Run` 하나 - `Run(lambda t: My_page("page.yaml", tokens=t))`
+- 앱 설정은 진입에서 `Load_app_config(설정 클래스, 경로)` - 파일이 없으면 기본값으로 짓고 그 경로에 씀
 - test 는 `dev` 옵션 하나(`pytest`). 화면 없이 도는 것은 [`test/conftest.py`](test/conftest.py) 소유
 
 ```bash
