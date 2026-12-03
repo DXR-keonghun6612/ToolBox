@@ -1,7 +1,8 @@
-"""실행 준비와 띄우기 - launcher 설정 파일 하나로 자기 설정과 meta 를 만들고, `Run` 때 meta 의 job 마다 설정을 지어 자기 프로세스로 띄우고, 결과가 들어오는 대로 기록.
+"""실행 준비와 띄우기 - launcher 설정으로 자기 설정과 meta 를 만들고, `Run` 때 meta 의 job 마다 설정을 지어 자기 프로세스로 띄우고, 결과가 들어오는 대로 기록.
 
 launcher 설정은 진입점마다 하나, meta 와 따로 - 클래스는 `config` annotation, `config_type` 없음. 사용처는 상속해 선언만.
-meta 는 launcher 설정의 `meta` 칸 - 맨 위 key 가 job 이름, 값이 job 설정. 안의 `file@` 는 launcher 설정 파일의 폴더 기준.
+launcher 설정은 파일, dict 중 하나 또는 둘 - 둘이면 dict 가 바탕, 파일의 값으로 덮음.
+meta 는 launcher 설정의 `meta` 칸 - 맨 위 key 가 job 이름, 값이 job 설정. 안의 `file@` 는 값이 나온 쪽 기준 - 파일은 그 폴더, dict 는 받은 폴더.
 job 설정의 클래스는 `config_type`(`CONFIGS`), job 클래스는 `object_type`(`JOB_REGISTRY`).
 `Run` 은 고른 job(비면 meta 전부)의 설정과 job 클래스를 먼저 지은 뒤 띄움 - 하나라도 실패하면 아무것도 안 띄움. meta 가 바뀌면 다음 `Run` 에 반영.
 job 은 자기 프로세스에서 `(이름, 그 job 설정, base_dir)` 로 지어지고 돎 - job 은 launcher 를 모름.
@@ -23,7 +24,6 @@ from pathlib import Path
 from typing import Any, ClassVar, cast, get_type_hints
 
 from ..config import Config_Space
-from ..file import Read_from
 from ..registry import Registry
 from .job import FAILED, KILLED, Job, Job_Config, Result
 from .log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
@@ -56,7 +56,7 @@ class Launcher:
     """실행 준비와 띄우기. 사용처가 상속해 `config` 타입을 좁히고 `JOB_REGISTRY` 를 둠.
 
     Attributes:
-        config: launcher 설정 파일에서 지은 자기 설정.
+        config: launcher 설정에서 지은 자기 설정.
         space: job 설정의 meta - 값 변경은 여기에(`space.Override`).
         base_dir: job 이 돌 바탕 자리 - `Make_base_dir` 이 정하고 만듦.
         log: launcher 자기 기록의 logger.
@@ -66,30 +66,37 @@ class Launcher:
     #: job 설정의 `object_type` 으로 job 클래스를 부를 registry. 없으면 오류. 설정 클래스는 `CONFIGS`.
     JOB_REGISTRY: ClassVar[Registry | None] = None
 
-    def __init__(self, config_file: str | Path, overrides: Sequence[str] = ()) -> None:
-        """launcher 설정 파일로 자기 설정을 짓고, 그 `meta` 와 덮어쓰기로 공간을 만들고, 바탕 자리를 정함.
+    def __init__(
+        self, meta_path: str | Path | None = None, overrides: Sequence[str] = (), *,
+        meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None,
+    ) -> None:
+        """launcher 설정의 dict 로 자기 설정을 짓고, 그 `meta` 칸과 덮어쓰기로 공간을 만들고, 바탕 자리를 정함.
+
+        dict 는 `meta`, 파일(`meta_path`) 중 하나 또는 둘. 둘이면 `meta` 가 바탕, 파일의 값으로 덮음 - dict 는 안쪽까지.
 
         Args:
-            config_file: launcher 설정 파일.
-            overrides: meta 의 `경로=값`. `file@` 는 cwd 기준.
+            meta_path: launcher 설정 파일의 경로. 안의 `file@` 는 그 파일의 폴더 기준.
+            overrides: 공간의 `경로=값`. `file@` 는 cwd 기준.
+            meta: launcher 설정 dict. 안의 `file@` 는 `meta_folder` 기준.
+            meta_folder: `meta` 의 `file@` 기준 폴더. 비면 cwd.
 
         Raises:
-            TypeError: `JOB_REGISTRY` 가 없음. 설정 짓기의 오류 그대로 - 모르는 칸, 칸 값 타입.
+            TypeError: `JOB_REGISTRY` 가 없음, `meta` 가 dict 아님. 설정 짓기의 오류 그대로 - 모르는 칸, 칸 값 타입.
             FileNotFoundError: launcher 설정 파일 없음. 공간의 펼침 오류 그대로.
-            ValueError: launcher 설정 파일을 못 읽음, 최상위가 dict 아님. 공간의 덮어쓰기 오류 그대로.
+            ValueError: `meta_path`, `meta` 둘 다 없음. launcher 설정 파일을 못 읽음, 최상위가 dict 아님. 공간의 덮어쓰기 오류 그대로.
         """
         if self.JOB_REGISTRY is None:
             raise TypeError(f"{type(self).__name__}.JOB_REGISTRY is not set")
+        if meta_path is None and meta is None:
+            raise ValueError("launcher needs meta_path or meta")
+        if meta is not None and not isinstance(meta, dict):
+            raise TypeError(f"meta must be a mapping - got {type(meta).__name__}")
 
-        _path = Path(config_file).resolve()
-        if not _path.is_file():
-            raise FileNotFoundError(f"{_path}: launcher config file not found")
-        _ok, _data = Read_from(_path)
-        if not _ok or not isinstance(_data, dict):
-            raise ValueError(f"{_path}: cannot read a mapping")
-
-        self.config = get_type_hints(type(self))["config"].From_dict(_data)
-        self.space = Config_Space(self.config.meta, _path.parent)
+        _meta_space = Config_Space(meta, meta_folder)   # 바탕 - file@ 는 meta_folder 기준
+        if meta_path is not None:
+            _meta_space.Load(meta_path)                 # 덮음 - file@ 는 그 파일의 폴더 기준
+        self.config = get_type_hints(type(self))["config"].From_dict(_meta_space.Get(raw=True))
+        self.space = Config_Space(self.config.meta)
         self.space.Override(list(overrides))
 
         self.base_dir = self.Make_base_dir()
