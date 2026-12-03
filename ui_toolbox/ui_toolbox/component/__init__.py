@@ -17,7 +17,9 @@ from .control._number import Float_slider, Float_spin, Int_slider, Int_spin
 from .control._readout import Readout
 from .control._text import List_text, Path_text, Paths_text, Str_text
 from .editor.raster._editor import Raster_editor
-from .layout._section import Fold
+from .form._line import Line
+from .layout._head import Head
+from .layout._section import Section
 from .progress._bar import Progress_bar
 from .table._view import Table_view
 from .tree._view import Tree_view
@@ -46,5 +48,5 @@ for _cls in (Bool_check, Bool_toggle,
              Choice_combo, Choice_radio, Choices_check,
              Readout,
              Table_view, Tree_view, Progress_bar, Raster_editor,
-             Fold):
+             Line, Head, Section):
     register(_cls)

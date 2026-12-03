@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ._find import Is_class
+from ._make import Is_class
 
 __all__ = ["Cascade", "Sheet"]
 

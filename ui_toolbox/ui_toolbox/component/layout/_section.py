@@ -1,82 +1,96 @@
-"""fold - 자식마다 머리 + 접히는 본문. 세로로 쌓음.
+"""section - 구역 하나. `Head` 에 아래 영역 하나를 더함.
 
-- 머리 글자는 자식의 `title`
-- 접으면 그 구역의 최대 높이를 머리 높이로 못박음 - 형제가 자리를 가져감. 펴면 풂
-- 구역 사이는 splitter 막대 - 사람이 높이를 나눔
+- config 의 자식은 `Section_adapter` 로 - `place.slot` 이 `head` 면 머리 줄 오른쪽 끝, 없으면 아래 영역
+- 접는 법(버튼, 크기 계산)은 모름 - 아래 영역 숨기기와 그 알림 `folded` 만. 접기는 부모의 adapter 가 붙임
+- 여럿을 쌓는 것은 부모 상자(`QSplitter`, `QVBoxLayout`)
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QSizePolicy, QSplitter, QToolButton, QVBoxLayout, QWidget
+from typing import ClassVar
 
-__all__ = ["Fold"]
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QLayout, QVBoxLayout, QWidget
 
-#: Qt 의 `QWIDGETSIZE_MAX` - `제한 없음` 파수값. PySide6 빌드에 따라 심볼이 없어 값으로 둠.
-_MAX_H = 16_777_215
+from ._adapter import Adapter
+from ._head import Head, Head_adapter
+
+__all__ = ["SLOTS", "Section", "Section_adapter"]
+
+#: 자식을 놓을 자리 - `place.slot` 의 값.
+SLOTS = ("head", "body")
 
 
-class _Section(QWidget):
-    """구역 하나 - 머리 버튼 + 본문.
+class Section_adapter(Head_adapter):
+    """config 의 자식 - `place.slot` 이 `head` 면 머리 줄 오른쪽 끝, 없거나 `body` 면 아래 영역."""
+
+    PLACE = frozenset({"slot"})
+
+    @classmethod
+    def Add(cls, holder: QWidget, child: QWidget, title: str, place: dict) -> None:
+        _slot = place.get("slot", "body")
+        if _slot not in SLOTS:
+            raise ValueError(f"slot {_slot!r} - known {list(SLOTS)}")
+        if _slot == "head":
+            holder.add(child)
+        else:
+            holder.add_body(child)
+
+
+class Section(Head):
+    """구역 하나 - 머리 줄 + 아래 영역.
 
     Attributes:
-        toggled: 펼침 참, 접힘 거짓
+        folded: 아래 영역을 숨기거나 보임 - 숨김 참.
     """
 
-    toggled = Signal(bool)
+    #: config 의 자식을 받는 법.
+    ADAPTER: ClassVar[type[Adapter]] = Section_adapter
 
-    def __init__(self, title: str, content: QWidget) -> None:
-        super().__init__()
-        self._content = content
+    folded = Signal(bool)
+
+    def __init__(self, title: str = "", line: str = "thin", tooltip: str = "", parent: QWidget | None = None) -> None:
+        """Args:
+        title: 제목.
+        line: 구분선 종류 - `Line` 의 `KINDS` 하나.
+        tooltip: 구역 툴팁. 비면 없음.
+        parent: 부모 위젯.
+
+        Raises:
+            ValueError: 모르는 선 종류일 때.
+            TypeError: `tooltip` 이 글자가 아닐 때.
+        """
+        if not isinstance(tooltip, str):
+            raise TypeError(f"tooltip must be text - got {tooltip!r}")
+        super().__init__(title, line, parent)
+        self.setToolTip(tooltip)
+
+    def _arrange(self, row: QLayout) -> None:
+        """머리 줄, 그 아래 영역."""
+        self._body = QWidget()
+        self._body_lay = QVBoxLayout(self._body)
+        self._body_lay.setContentsMargins(0, 0, 0, 0)
         _lay = QVBoxLayout(self)
         _lay.setContentsMargins(0, 0, 0, 0)
         _lay.setSpacing(0)
-        self.head = QToolButton()
-        self.head.setText(title)
-        self.head.setCheckable(True)
-        self.head.setChecked(True)
-        self.head.setAutoRaise(True)
-        self.head.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.head.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.head.toggled.connect(self._apply)
-        _lay.addWidget(self.head)
-        _lay.addWidget(content, stretch=1)
-        self._apply(True)
+        _lay.addLayout(row)
+        _lay.addWidget(self._body, 1)
 
-    def _apply(self, expanded: bool) -> None:
-        self.head.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
-        self._content.setVisible(expanded)
-        self.setMaximumHeight(_MAX_H if expanded else self.head.sizeHint().height())
-        self.toggled.emit(expanded)
+    def add_body(self, child: QWidget) -> None:
+        """아래 영역 끝에 하나 붙임."""
+        self._body_lay.addWidget(child)
 
+    def set_folded(self, folded: bool) -> None:
+        """아래 영역을 숨기거나 보임. 바뀌면 `folded` 가 남."""
+        if folded == self.is_folded():
+            return
+        self._body.setHidden(folded)
+        self.folded.emit(folded)
 
-class Fold(QSplitter):
-    """구역을 세로로 쌓는 위젯."""
+    def is_folded(self) -> bool:
+        """아래 영역을 숨겼나 - 부모가 안 보여도 이 구역의 상태로."""
+        return self._body.isHidden()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(Qt.Orientation.Vertical, parent)
-        self.setChildrenCollapsible(False)
-
-    def add(self, child: QWidget, title: str) -> None:
-        """구역 하나를 끝에 붙임. 펼친 채로."""
-        self.addWidget(_Section(title, child))
-
-    def set_expanded(self, at: int, expanded: bool) -> None:
-        """`at` 번째 구역을 펴거나 접음. 머리 상태를 바꾸므로 `toggled` 가 남.
-
-        Raises:
-            IndexError: 구역 밖 번호일 때.
-        """
-        if not 0 <= at < self.count():
-            raise IndexError(f"section {at} out of range - {self.count()} sections")
-        self.widget(at).head.setChecked(expanded)
-
-    def is_expanded(self, at: int) -> bool:
-        """`at` 번째 구역이 펴져 있나.
-
-        Raises:
-            IndexError: 구역 밖 번호일 때.
-        """
-        if not 0 <= at < self.count():
-            raise IndexError(f"section {at} out of range - {self.count()} sections")
-        return self.widget(at).head.isChecked()
+    def head_height(self) -> int:
+        """머리 줄 높이 - 접힌 구역의 크기."""
+        return self._row.sizeHint().height()
