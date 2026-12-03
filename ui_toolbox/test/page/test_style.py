@@ -17,6 +17,8 @@ def test_style_flow():
     # 단계 : palette - 역할마다 토큰
     _p = Palette(_t)
     assert _p.color(QPalette.ColorRole.Highlight) == QColor("#ff0000"), "palette: Highlight from accent"
+    assert _p.color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText) == QColor(_t["disabled"]), "palette: disabled text"
+    assert _p.color(QPalette.ColorGroup.Active, QPalette.ColorRole.ButtonText) == QColor(_t["fg"]), "palette: active text kept"
 
     # 단계 : style 객체 - 값의 토큰을 채움
     _b = Base(_t)
