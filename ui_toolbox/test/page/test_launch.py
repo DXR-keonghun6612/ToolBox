@@ -1,8 +1,9 @@
-"""root page 의 launcher - `launch` 가 `Run` 을 작업 스레드에서 돌리고, popup 이 기록 파일의 새 줄을 로그 칸으로,
-`job ended` 수를 진행으로 보임. 멈춤 버튼은 `launcher.Stop`.
+"""root page 의 launcher - `launch` 가 `Run` 을 작업 스레드에서 돌리고, popup 이 launcher `workspace` 의 기록 파일 새 줄을
+로그 칸으로, `job ended` 수를 진행으로 보임. 멈춤 버튼은 `launcher.Stop`.
 
-입력 `test/resource/launch/launcher.yaml` : `project_name: ui`, `meta.quick`(`object_type: quick`), `meta.broken`(`object_type: fail`).
-job 과 launcher 는 `test/support/_launch_jobs.py` - job 프로세스가 다시 import 함. 바탕 자리는 빈 폴더(`tmp_path`).
+입력 `test/resource/launch/launcher.yaml` : `project_name: ui`, `workspace: .`, `meta.quick`, `meta.broken`(각자 `workspace: .`,
+`save_root`).
+job 은 `test/support/_launch_jobs.py` - job 프로세스가 다시 import 함. workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김.
 """
 
 from __future__ import annotations
@@ -10,11 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import support._launch_jobs  # noqa: F401 - job 을 JOBS 에 등록
 from PySide6.QtTest import QTest
-from python_toolbox.run import launcher as launcher_module
-from python_toolbox.run.launcher import LAUNCHER_LOGGER
+from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher
 from python_toolbox.run.log import Detach
-from support._launch_jobs import Ui_Launcher
 
 from ui_toolbox.page import Main, Progress_popup
 
@@ -31,7 +31,7 @@ def _wait(ready, ms: int = 30000) -> None:
 
 
 def test_main_launch_flow(tmp_path, monkeypatch):
-    monkeypatch.setattr(launcher_module, "BASE_ROOT", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
     _main = Main({"class": "qt_QVBoxLayout"})
     _pop = Progress_popup()
 
@@ -40,7 +40,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
         _main.launch(_pop)
 
     # step : run - every line of the launcher and the jobs in the log, ended jobs as progress, summary at the end
-    _main.launcher = Ui_Launcher(_FILE)
+    _main.launcher = Launcher(_FILE)
     _main.launch(_pop)
     with pytest.raises(RuntimeError):
         _main.launch(_pop)
@@ -60,18 +60,18 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert _pop.state.text().endswith("Done"), f"names: one job's content as is {_pop.state.text()}"
 
     # step : stop - the button asks the launcher, the waiting job ends by its own work with the stop code
-    _main.launcher = Ui_Launcher(_FILE, ["broken.object_type=wait"])
-    _main.launch(_pop)
-    _wait(lambda: "job.broken - work started" in _pop.log.toPlainText())
+    _main.launcher = Launcher(_FILE, ["wait.workspace=.", "wait.save_root=out/wait"])
+    _main.launch(_pop, names=["wait"])
+    _wait(lambda: "job.wait - work started" in _pop.log.toPlainText())
     _pop._stop.click()
     _wait(lambda: not _pop.running)
     _lines = _pop.log.toPlainText().splitlines()
     assert any("job stop requested" in _l for _l in _lines), "stop: request recorded"
-    assert any("job.broken - work failed" in _l for _l in _lines), "stop: waiting job ended early"
+    assert any("job.wait - work failed" in _l for _l in _lines), "stop: waiting job ended early"
     assert _pop.state.text().startswith("끝 - 실패"), f"stop: stopped job is not ok {_pop.state.text()}"
 
     # step : a run that fails before launch - the reason in the log, ended as failed
-    _main.launcher = Ui_Launcher(_FILE, ["quick.object_type=nowhere"])
+    _main.launcher = Launcher(_FILE, ["ghost.workspace=."])
     _main.launch(_pop)
     _wait(lambda: not _pop.running)
     assert _pop.state.text().startswith("끝 - 실패 1") and "KeyError" in _pop.state.text(), "not launched: reason"

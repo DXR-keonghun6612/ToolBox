@@ -1,8 +1,9 @@
 project_name: ui
+workspace: .
 meta:
   quick:
-    config_type: ui_test_job
-    object_type: quick
+    workspace: .
+    save_root: out/quick
   broken:
-    config_type: ui_test_job
-    object_type: fail
+    workspace: .
+    save_root: out/broken

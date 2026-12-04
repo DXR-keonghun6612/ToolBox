@@ -83,7 +83,7 @@ class Main(QMainWindow):
     def launch(self, popup: Progress_popup, lock: tuple[QWidget, ...] = (), names: Sequence[str] | None = None) -> None:
         """`launcher.Run(names)` 을 작업 스레드에서 돌리고 popup 에 보임. 결과는 `end` - `Run` 의 코드, 내용 그대로.
 
-        popup 은 바탕 자리의 기록 파일을 따라 읽음, 전체는 돌릴 job 수. 멈춤 버튼은 `launcher.Stop`.
+        popup 은 launcher `workspace` 의 기록 파일을 따라 읽음, 전체는 돌릴 job 수. 멈춤 버튼은 `launcher.Stop`.
 
         Args:
             popup: 진행 화면.
@@ -101,7 +101,7 @@ class Main(QMainWindow):
         if id(popup) not in self._launch_popups:
             popup.stop_requested.connect(self._stop_launcher)
             self._launch_popups.add(id(popup))
-        popup.begin(lock, log_file=_launcher.base_dir / LOG_DIR / EVENT_FILE, total=len(_names))
+        popup.begin(lock, log_file=_launcher.workspace / LOG_DIR / EVENT_FILE, total=len(_names))
         threading.Thread(target=_Run_launcher, args=(_launcher, popup, _names), name="launcher-run", daemon=True).start()
 
     def _stop_launcher(self) -> None:
