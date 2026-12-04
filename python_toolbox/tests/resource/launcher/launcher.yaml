@@ -1,4 +1,5 @@
 project_name: det
+workspace: .
 log:
   level: DEBUG
   output:
@@ -6,6 +7,6 @@ log:
       to: events.jsonl
 meta:
   train: file@./train.yaml
-  broken:
-    config_type: test_train_job
-    object_type: fail
+  fail:
+    workspace: .
+    save_root: out/fail

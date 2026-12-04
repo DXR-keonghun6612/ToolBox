@@ -20,8 +20,8 @@ from ..config import Base_Config
 
 #: text 형식 한 줄.
 TEXT_FORMAT = "%(asctime)s %(levelname)s %(name)s - %(message)s"
-#: 바탕 자리 아래 기록 폴더 이름 - 파일 출력의 자리.
-LOG_DIR = "log"
+#: `workspace` 아래 기록 폴더 이름 - 파일 출력의 자리. 숨김 폴더 - 결과와 섞이지 않게.
+LOG_DIR = ".log"
 #: 기본 text 기록 파일.
 LOG_FILE = "run.log"
 #: 기본 JSON Lines 기록 파일.
