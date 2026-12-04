@@ -1,4 +1,7 @@
-config_type: test_train_job
-object_type: train
-max_iters: 100
-model: file@./model.yaml
+workspace: .
+save_root: out/train
+meta:
+  model: file@./model.yaml
+  loop:
+    config_type: test_loop
+    max_iters: 100
