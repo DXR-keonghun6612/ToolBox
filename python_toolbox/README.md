@@ -44,7 +44,7 @@ graph RL
 - 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config`, 작업마다 상속 안 함), 처리 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나 - `${...}` 는 공간 전체에서 풂
 - Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 처리 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(처리 설정 남기기와 비교, 일, 실패 판단)는 job
 - job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**처리 설정)` - 정체성은 처리 설정으로만
-- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`
+- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`(저장 기본 위치). 이번 실행의 저장 경로는 job `Run` 이 만듦(`_Make_save_path`)
 - 기록은 가진 쪽이 듦 - job 기록은 job 의 선언(`config.log`, job `workspace` 아래), Launcher 기록은 띄움과 결과만(launcher `workspace` 아래)
 - job 모듈 import 는 사용처 - 등록(`JOBS`, `CONFIGS`)되려면 launcher 를 짓기 전에
 - 폴더는 묶는 기준이 있을 때만 - `run/` 은 한 번의 실행, `file/` 은 디스패치 하나 뒤의 포맷 처리기
@@ -61,7 +61,7 @@ graph RL
 | `Data_Schema` | 부모 - 직렬화 | 저장할 데이터 |
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
 | `Unit_Config` | 부모 - 기록 선언, 정체성. 뺄 칸은 `__exclude_identity__` 에 더함 | 처리 설정 노드 |
-| `Job` | 부모 - `Work(**처리 설정)` 구현, override `Outcome`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
+| `Job` | 부모 - `Work(**처리 설정)` 구현, override `Outcome`, `_Make_save_path`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
 | `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |
 | `File_Process` | 부모 - 처리기, `FILE_PROCESS` 에 등록 | 새 파일 포맷 |

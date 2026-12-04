@@ -1,8 +1,9 @@
 """작업의 바탕 - `(name, workspace, **칸)` 으로 지어지고, `Run(**처리 설정)` 이 처리 설정을 남긴 뒤 `Work` 를 돌림. 실패는 그 작업 logger 의 ERROR 기록으로 셈.
 
 설정 두 겹 - 작업 구성 설정(`Job_Config`, 생성자)과 처리 설정(`Run` 의 인자). job 은 launcher 설정의 모양을 모름.
-경로는 job 의 것 - `workspace` 는 도는 자리(기록), `save_root` 는 결과 자리. 생성자가 확인하고 만듦.
-`Run` 은 처리 설정을 `save_root` 에 남김 - 이미 있으면 정체성을 비교, 다르면 `Work` 없이 실패.
+경로는 job 의 것 - `workspace` 는 도는 자리(기록), `save_root` 는 결과 저장 기본 위치. 생성자가 확인.
+`Run` 이 결과 저장 경로를 만듦(`_Make_save_path`, 기본 `save_root`) - 사용처가 override 해 처리 설정으로 그 아래 자리를 정함.
+`Run` 은 처리 설정을 그 경로에 남김 - 이미 있으면 정체성을 비교, 다르면 `Work` 없이 실패.
 `Run` 의 결과는 `{이름: (코드, 처리 설정 Hash, 내용)}` - 정체성은 처리 설정으로만. 코드와 내용은 `Outcome` 이 정함.
 진행, 결과, 실패는 모두 logging 으로 남김 - 따로 event 없음. 어느 프로세스에서 돌릴지는 부르는 쪽 몫.
 키마다 반복, 워커 풀 같은 실행 방식은 안 가짐 - 처리 쪽.
@@ -16,7 +17,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ..config import Base_Config
 from ..file import Read_from, Write_to
@@ -76,13 +77,14 @@ class Job:
         name: job 이름 - launcher meta 의 작업 이름. 결과의 key.
         config: 작업 구성 설정 - `meta` 는 빔.
         workspace: job 이 도는 자리. 자기 파일 기록은 그 아래 `LOG_DIR`.
-        save_root: 결과 저장 경로 - 처리 설정을 남기는 자리.
+        save_root: 결과 저장 기본 위치.
+        save_path: 이번 `Run` 의 결과 저장 경로 - `_Make_save_path`. 처리 설정을 남기는 자리. `Run` 전에는 None.
         log: 이 작업의 logger(`job.<이름>`). 실패는 `log.error` 또는 예외.
         started: 이번 `Run` 의 시작 시각 - `Begin_run`. `Run` 전에는 빔.
     """
 
     def __init__(self, name: str, workspace: str | Path, **kwarg: Any) -> None:
-        """작업 구성 설정을 짓고 `workspace` 를 확인하고 `save_root` 를 만듦. 처리 설정은 안 받음 - `Run` 에서.
+        """작업 구성 설정을 짓고 `workspace`, `save_root` 를 확인. 처리 설정은 안 받음 - `Run` 에서.
 
         Args:
             name: job 이름.
@@ -93,7 +95,6 @@ class Job:
             ValueError: `meta` 를 받음, `save_root` 가 빔.
             TypeError: 설정 짓기 그대로 - 모르는 칸, 칸 값 타입.
             FileNotFoundError: `workspace` 폴더 없음.
-            OSError: `save_root` 를 못 만듦.
         """
         if "meta" in kwarg:
             raise ValueError(f"{name}: process configs go to Run, not to the job")
@@ -104,14 +105,14 @@ class Job:
         if not self.config.save_root:
             raise ValueError(f"{name}: save_root is empty")
         self.save_root = Path(self.config.save_root)
-        self.save_root.mkdir(parents=True, exist_ok=True)
+        self.save_path: Path | None = None
         self.name = name
         self.log = logging.getLogger(f"job.{name}")
         self.started = ""
         self._stop = threading.Event()
 
     def Work(self, **kw_process_configs: Base_Config) -> None:
-        """일. 사용처가 구현. 긴 일은 `stopped` 를 보고 일찍 끝냄.
+        """일. 사용처가 구현. 결과는 `save_path` 에. 긴 일은 `stopped` 를 보고 일찍 끝냄.
 
         Args:
             **kw_process_configs: 처리 설정 이름 -> 처리 설정.
@@ -134,9 +135,10 @@ class Job:
         return OK, "Done"
 
     def Run(self, **kw_process_configs: Base_Config) -> dict[str, Result]:
-        """시작 시각을 정하고 자기 기록 선언을 걸고, 처리 설정을 남긴 뒤(`_Keep`) `Work`. 예외는 `log.exception` 으로 남기고 실패로 - 다시 던지지 않음.
+        """시작 시각을 정하고 자기 기록 선언을 걸고, 결과 저장 경로를 만들고(`_Make_save_path`) 처리 설정을 남긴 뒤(`_Keep`) `Work`.
+        예외는 `log.exception` 으로 남기고 실패로 - 다시 던지지 않음.
 
-        남은 처리 설정과 정체성이 다르면 `Work` 없이 실패. 아래 logger 의 ERROR 도 셈 - 아래에 자기 선언이 있어도. 선언은 끝나면 뗌.
+        경로를 못 만들거나 남은 처리 설정과 정체성이 다르면 `Work` 없이 실패. 아래 logger 의 ERROR 도 셈 - 아래에 자기 선언이 있어도. 선언은 끝나면 뗌.
 
         Args:
             **kw_process_configs: 처리 설정 이름 -> 처리 설정. 그대로 `Work` 에.
@@ -155,6 +157,7 @@ class Job:
         self.log.info("work started", extra={"job": self.name, "started": self.started})
         _start = time.monotonic()
         try:
+            self.save_path = self._Make_save_path(**kw_process_configs)
             self._Keep(kw_process_configs)
             self.Work(**kw_process_configs)
         except Exception:
@@ -173,13 +176,27 @@ class Job:
         self._stop.clear()
         return {self.name: (_code, Hash_of(kw_process_configs), _content)}
 
+    def _Make_save_path(self, **kw_process_configs: Base_Config) -> Path:
+        """이번 실행의 결과 저장 경로를 정하고 만듦. `Run` 안에서만 부름.
+
+        기본은 `save_root` 그대로. 사용처가 override 해 처리 설정으로 그 아래 자리를 정함(처리 설정 hash 등).
+
+        Args:
+            **kw_process_configs: 처리 설정 이름 -> 처리 설정.
+
+        Raises:
+            OSError: 못 만듦.
+        """
+        self.save_root.mkdir(parents=True, exist_ok=True)
+        return self.save_root
+
     def _Keep(self, process_configs: dict[str, Base_Config]) -> None:
-        """처리 설정을 `save_root` 의 `CONFIG_FILE` 에 남김. 이미 있으면 정체성 비교 - `unit.Diff`.
+        """처리 설정을 `save_path` 의 `CONFIG_FILE` 에 남김. 이미 있으면 정체성 비교 - `unit.Diff`.
 
         Raises:
             ValueError: 남은 파일을 못 읽음, 정체성이 다름 - 다른 경로를 모두 담음.
         """
-        _path = self.save_root / CONFIG_FILE
+        _path = cast(Path, self.save_path) / CONFIG_FILE
         if not _path.is_file():
             Write_to(_path, Walk(process_configs, Walk_rule()))   # key 는 필드 이름 - Diff 와 같게
             return
@@ -188,7 +205,7 @@ class Job:
             raise ValueError(f"{_path}: cannot read a mapping")
         _diff = Diff(_saved, process_configs)
         if _diff:
-            raise ValueError(f"{self.save_root}: process configs differ from the saved ones at {', '.join(_diff)}")
+            raise ValueError(f"{self.save_path}: process configs differ from the saved ones at {', '.join(_diff)}")
 
     def stop(self) -> None:
         """멈춤 요청. `Work` 가 `stopped` 를 보고 끝냄 - 강제로 끊지 않음. `Run` 전에 온 요청도 그 실행에 듦."""

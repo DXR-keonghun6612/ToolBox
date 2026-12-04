@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
@@ -24,7 +25,16 @@ class _Model_Config(Base_Config):
 class _Quiet(Job):
     def Work(self, **kw_process_configs: Base_Config) -> None:
         self.log.info("working")
-        (self.save_root / "patch.txt").write_text(str(kw_process_configs["model"].patch))
+        (self.save_path / "patch.txt").write_text(str(kw_process_configs["model"].patch))
+
+
+class _Per_config(_Quiet):
+    """결과 저장 경로를 처리 설정 hash 로 - `save_root` 아래."""
+
+    def _Make_save_path(self, **kw_process_configs: Base_Config) -> Path:
+        _path = self.save_root / Hash_of(kw_process_configs)[:6]
+        _path.mkdir(parents=True, exist_ok=True)
+        return _path
 
 
 class _Reports_error(Job):
@@ -46,9 +56,9 @@ def test_job_flow(tmp_path, caplog):
     caplog.set_level(logging.INFO)
     _model = {"model": _Model_Config()}
 
-    # step : build - workspace must be there, save_root is made, process configs are not taken
+    # step : build - workspace must be there, save_root is not made yet, process configs are not taken
     _job = _Quiet("quiet", tmp_path, save_root=str(tmp_path / "out" / "quiet"))
-    assert _job.save_root.is_dir() and _job.workspace == tmp_path, "build: save_root made under the given path"
+    assert not _job.save_root.exists() and _job.save_path is None, "build: no save path before Run"
     with pytest.raises(FileNotFoundError):
         _Quiet("quiet", tmp_path / "nowhere", save_root=str(tmp_path / "out"))
     with pytest.raises(ValueError):
@@ -64,6 +74,7 @@ def test_job_flow(tmp_path, caplog):
     # step : clean work - result keyed by name, code 0, process configs hash, summary record
     _out = _job.Run(**_model)
     assert _out == {"quiet": (OK, Hash_of(_model), "Done")}, "ok: name -> (0, process hash, Done)"
+    assert _job.save_path == _job.save_root, "ok: save path is save_root by default, made at Run"
     assert (_job.save_root / "patch.txt").read_text() == "32", "ok: Work got the process configs"
     _summary = caplog.records[-1]
     assert _summary.name == "job.quiet" and _summary.code == OK and _summary.errors == 0, "ok: summary fields"
@@ -76,6 +87,15 @@ def test_job_flow(tmp_path, caplog):
     assert _code == FAILED, "keep: different identity fails"
     assert (_job.save_root / "patch.txt").read_text() == "32", "keep: Work not run on a mismatch"
     assert any("differ" in str(_r.exc_info[1]) for _r in caplog.records if _r.exc_info), "keep: differing path logged"
+
+    # step : a consumer places the save path by the process configs - each identity its own folder under save_root
+    _per = _Per_config("per", tmp_path, save_root=str(tmp_path / "out" / "per"))
+    assert _per.Run(**_model)["per"][0] == OK, "save path: first identity"
+    _first = _per.save_path
+    assert _per.Run(model=_Model_Config(patch=64))["per"][0] == OK, "save path: other identity, other folder"
+    assert _per.save_path != _first and _first.parent == _per.save_path.parent == _per.save_root, \
+        "save path: folders under save_root"
+    assert (_per.save_path / "patch.txt").read_text() == "64", "save path: Work wrote into it"
 
     # step : an error record fails with the failed code - also from a child logger with its own declaration
     _out_dir = str(tmp_path / "out" / "other")
