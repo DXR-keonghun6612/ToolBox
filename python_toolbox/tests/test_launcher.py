@@ -1,12 +1,12 @@
-"""Launcher - launcher 설정으로 자기 설정과 meta 공간을 만들고, `Run` 때 job 마다 작업 구성 설정, 처리 설정을 지어 자기 프로세스로 띄우고, 결과를 자기 기록에 남김.
+"""Launcher - launcher 설정으로 자기 설정과 meta 공간을 만들고, `Run` 때 job 마다 작업 구성 설정, 기능 설정을 지어 자기 프로세스로 띄우고, 결과를 자기 기록에 남김.
 
 입력 `tests/resource/launcher/`
 - `launcher.yaml` : `project_name`, `workspace: .`, `log`(`DEBUG`, JSON 출력 `events.jsonl` 하나), `meta.train`(`file@./train.yaml`),
   `meta.fail`(`workspace`, `save_root`)
-- `train.yaml` : `workspace`, `save_root: out/train`, 처리 설정 `meta.model`(`file@./model.yaml`), `meta.loop`(`test_loop`, `max_iters`)
+- `train.yaml` : `workspace`, `save_root: out/train`, 기능 설정 `meta.model`(`file@./model.yaml`), `meta.loop`(`test_loop`, `max_iters`)
 - `model.yaml` : `test_model` - `patch`, `depth`
 - `big.yaml` : 다른 `patch` 의 `test_model` - argv `file@` 로 `train.meta.model` 을 바꿈
-job 클래스와 처리 설정은 `tests/support/_jobs.py` - job 프로세스가 다시 import 함.
+job 클래스와 기능 설정은 `tests/support/_jobs.py` - job 프로세스가 다시 import 함.
 
 workspace 는 케이스마다 빈 폴더(`tmp_path`) - cwd 를 거기로 옮기고 설정은 `.` 기준 상대 경로.
 """
@@ -94,11 +94,11 @@ def test_launcher_flow(tmp_path, monkeypatch):
 
     # step : run - each job in its own process, results by name, hash of the process configs, output in save_root
     _results = _launcher.Run()
-    _process = {"model": _launcher.space.Build("train.meta.model", Base_Config),
+    _functions = {"model": _launcher.space.Build("train.meta.model", Base_Config),
                 "loop": _launcher.space.Build("train.meta.loop", Base_Config)}
-    assert type(_process["model"]) is Model_Config and type(_process["loop"]) is Loop_Config, \
+    assert type(_functions["model"]) is Model_Config and type(_functions["loop"]) is Loop_Config, \
         "run: process configs by config_type"
-    assert _results["train"] == (0, Hash_of(_process), "Done"), "run: ok job -> (0, process hash, Done)"
+    assert _results["train"] == (0, Hash_of(_functions), "Done"), "run: ok job -> (0, process hash, Done)"
     assert _results["fail"][0] == FAILED, "run: failing job -> failed code"
     assert (tmp_path / "out" / "train" / "done.txt").read_text() == "64", "run: job wrote into its save_root"
     assert (tmp_path / "out" / "train" / CONFIG_FILE).is_file(), "run: process configs left in save_root"

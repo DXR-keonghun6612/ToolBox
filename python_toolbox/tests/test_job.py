@@ -1,4 +1,4 @@
-"""Job - 이름, workspace, 작업 구성 칸으로 지어지고, `Run(**처리 설정)` 이 처리 설정을 남기고 비교한 뒤 Work 를 돌려 `{이름: (코드, hash, 내용)}` 를 돌려줌.
+"""Job - 이름, workspace, 작업 구성 칸으로 지어지고, `Run(**기능 설정)` 이 기능 설정을 남기고 비교한 뒤 Work 를 돌려 `{이름: (코드, hash, 내용)}` 를 돌려줌.
 
 입력 파일 없음. workspace 는 케이스마다 빈 폴더(`tmp_path`), 기록은 pytest 의 `caplog` 와 job 이 쓴 파일.
 """
@@ -23,32 +23,32 @@ class _Model_Config(Base_Config):
 
 
 class _Quiet(Job):
-    def Work(self, **kw_process_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Base_Config) -> None:
         self.log.info("working")
-        (self.save_path / "patch.txt").write_text(str(kw_process_configs["model"].patch))
+        (self.save_path / "patch.txt").write_text(str(kw_function_configs["model"].patch))
 
 
 class _Per_config(_Quiet):
-    """결과 저장 경로를 처리 설정 hash 로 - `save_root` 아래."""
+    """결과 저장 경로를 기능 설정 hash 로 - `save_root` 아래."""
 
-    def _Make_save_path(self, **kw_process_configs: Base_Config) -> Path:
-        _path = self.save_root / Hash_of(kw_process_configs)[:6]
+    def _Make_save_path(self, **kw_function_configs: Base_Config) -> Path:
+        _path = self.save_root / Hash_of(kw_function_configs)[:6]
         _path.mkdir(parents=True, exist_ok=True)
         return _path
 
 
 class _Reports_error(Job):
-    def Work(self, **kw_process_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Base_Config) -> None:
         self.log.getChild("loader").error("broken sample")
 
 
 class _Raises(Job):
-    def Work(self, **kw_process_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Base_Config) -> None:
         raise RuntimeError("boom")
 
 
 class _Stops(Job):
-    def Work(self, **kw_process_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Base_Config) -> None:
         self.stop()
 
 
