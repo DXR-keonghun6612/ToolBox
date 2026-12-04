@@ -2,11 +2,11 @@
 
 launcher 설정은 진입점마다 하나, meta 와 따로 - 클래스는 `config` annotation, `config_type` 없음. 사용처는 상속해 선언만.
 launcher 설정은 파일, dict 중 하나 또는 둘 - 둘이면 dict 가 바탕, 파일의 값으로 덮음.
-meta 공간은 하나 - 맨 위 key 가 작업 이름, 값이 작업 구성 설정(`Job_Config`), 그 `meta` 아래 처리 설정. `${...}` 는 공간 전체에서 풂.
+meta 공간은 하나 - 맨 위 key 가 작업 이름, 값이 작업 구성 설정(`Job_Config`), 그 `meta` 아래 기능 설정. `${...}` 는 공간 전체에서 풂.
 `file@` 는 값이 나온 쪽 기준 - 파일은 그 폴더, dict 는 받은 폴더.
-job 클래스는 작업 이름으로 `JOBS`, 처리 설정 클래스는 `config_type` 으로 `CONFIGS`. 등록되려면 그 모듈이 먼저 import 되어야 함 - 사용처 몫.
-`Run` 은 고른 job(비면 meta 전부)의 작업 구성 설정, 처리 설정, job 클래스를 먼저 지은 뒤 띄움 - 하나라도 실패하면 아무것도 안 띄움.
-job 은 자기 프로세스에서 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**처리 설정)` - job 은 launcher 를 모름.
+job 클래스는 작업 이름으로 `JOBS`, 기능 설정 클래스는 `config_type` 으로 `CONFIGS`. 등록되려면 그 모듈이 먼저 import 되어야 함 - 사용처 몫.
+`Run` 은 고른 job(비면 meta 전부)의 작업 구성 설정, 기능 설정, job 클래스를 먼저 지은 뒤 띄움 - 하나라도 실패하면 아무것도 안 띄움.
+job 은 자기 프로세스에서 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - job 은 launcher 를 모름.
 멈춤은 요청만(`Stop`) - job 마다의 pipe 로 보내고, job 프로세스가 받아 `job.stop()`. 끝내는 것은 job 의 `Work`.
 launcher 기록(`LAUNCHER_LOGGER`)은 둘만 - 띄움(이름, 시각), 결과(이름, 코드, hash, 내용). 세부는 job 기록.
 경로는 launcher, job 이 따로 - launcher 는 자기 `workspace`(그 아래 `LOG_DIR` 에 자기 기록), job 경로는 작업 구성 설정.
@@ -129,7 +129,7 @@ class Launcher:
         return min(255, sum(1 for _code, _, _ in _results.values() if _code != 0))
 
     def Run(self, names: Sequence[str] | None = None) -> dict[str, Result]:
-        """고른 job 마다 작업 구성 설정, 처리 설정, job 클래스를 짓고, 자기 기록 선언을 걸고, job 마다 프로세스를 띄움.
+        """고른 job 마다 작업 구성 설정, 기능 설정, job 클래스를 짓고, 자기 기록 선언을 걸고, job 마다 프로세스를 띄움.
         결과가 들어오는 대로 기록.
 
         결과 없이 끝난 job 프로세스 - 신호로 끊겼으면 `KILLED`(내용에 신호 번호), 스스로 끝났으면 그 `exitcode`, 0 이면 `FAILED`.
@@ -138,11 +138,11 @@ class Launcher:
             names: 돌릴 작업 이름 - meta 의 맨 위 key. 비면 meta 의 작업 전부.
 
         Returns:
-            작업 이름 -> `(코드, 처리 설정 Hash, 내용)`.
+            작업 이름 -> `(코드, 기능 설정 Hash, 내용)`.
 
         Raises:
             KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름. 그 밖은 아래와 같음 - 모두 띄우기 전에.
-            KeyError, ValueError, TypeError: 작업 구성 설정, 처리 설정 짓기 그대로.
+            KeyError, ValueError, TypeError: 작업 구성 설정, 기능 설정 짓기 그대로.
             ValueError: 자기 기록 선언이 틀림 - `Attach` 그대로.
         """
         _names = list(self.space.Get()) if names is None else list(names)
@@ -154,11 +154,11 @@ class Launcher:
 
         _ctx = multiprocessing.get_context(START_METHOD)
         _pending: dict[Connection, tuple[str, Any]] = {}
-        for _name, (_cls, _workspace, _kwarg, _process) in _jobs.items():
+        for _name, (_cls, _workspace, _kwarg, _functions) in _jobs.items():
             _recv, _send = _ctx.Pipe(duplex=False)
             _stop_recv, _stop_send = _ctx.Pipe(duplex=False)
             _proc = _ctx.Process(target=_Run_job,
-                                 args=(_name, _cls, _workspace, _kwarg, _process, _send, _stop_recv),
+                                 args=(_name, _cls, _workspace, _kwarg, _functions, _send, _stop_recv),
                                  name=f"job-{_name}")
             _proc.start()
             _send.close()
@@ -190,16 +190,16 @@ class Launcher:
         return _results
 
     def _Prepare(self, name: str) -> tuple[type[Job], str, dict[str, Any], dict[str, Base_Config]]:
-        """작업 하나의 `(job 클래스, workspace, 작업 구성 나머지 칸, 처리 설정들)`. 처리 설정은 `<이름>.meta.<처리>` 로 지음.
+        """작업 하나의 `(job 클래스, workspace, 작업 구성 나머지 칸, 기능 설정들)`. 기능 설정은 `<이름>.meta.<기능>` 로 지음.
 
         Raises:
-            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름. 처리 설정 짓기 그대로.
-            ValueError, TypeError: 작업 구성 설정, 처리 설정 짓기 그대로.
+            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름. 기능 설정 짓기 그대로.
+            ValueError, TypeError: 작업 구성 설정, 기능 설정 짓기 그대로.
         """
         _config = Job_Config.From_dict(self.space.Get(name), name)
-        _process = {_k: self.space.Build(f"{name}.meta.{_k}", Base_Config) for _k in _config.meta}
+        _functions = {_k: self.space.Build(f"{name}.meta.{_k}", Base_Config) for _k in _config.meta}
         _kwarg = {_k: _v for _k, _v in Walk(_config, Walk_rule()).items() if _k not in ("workspace", "meta")}
-        return JOBS.Get(name, Job), _config.workspace, _kwarg, _process
+        return JOBS.Get(name, Job), _config.workspace, _kwarg, _functions
 
     def Stop(self) -> None:
         """도는 job 마다 멈춤 요청을 보냄. 다른 스레드에서 불러도 됨 - `Run` 은 막혀 있는 동안. 도는 job 이 없으면 할 일 없음.
@@ -216,17 +216,17 @@ class Launcher:
 
 
 def _Run_job(name: str, job_cls: type[Job], workspace: str, kwarg: dict[str, Any],
-             process_configs: dict[str, Base_Config], conn: Connection, stop: Connection) -> None:
-    """job 프로세스 하나 - job 을 짓고, 멈춤 요청을 듣는 스레드를 걸고, 처리 설정으로 돌려 결과를 보냄.
+             function_configs: dict[str, Base_Config], conn: Connection, stop: Connection) -> None:
+    """job 프로세스 하나 - job 을 짓고, 멈춤 요청을 듣는 스레드를 걸고, 기능 설정으로 돌려 결과를 보냄.
 
     짓기, 기록 선언이 실패하면 그 사유를 결과로. spawn 대상이라 모듈 함수.
     """
     try:
         _job = job_cls(name, workspace, **kwarg)
         threading.Thread(target=_Listen_stop, args=(stop, _job), name=f"stop-{name}", daemon=True).start()
-        _out = _job.Run(**process_configs)
+        _out = _job.Run(**function_configs)
     except Exception as _e:  # noqa: BLE001 - 짓기 실패도 결과로 보냄, 다시 던지면 부모는 사유를 모름
-        _out = {name: (FAILED, Hash_of(process_configs), f"{type(_e).__name__}: {_e}")}
+        _out = {name: (FAILED, Hash_of(function_configs), f"{type(_e).__name__}: {_e}")}
     conn.send(_out)
     conn.close()
 
