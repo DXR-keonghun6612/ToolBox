@@ -1,5 +1,6 @@
 project_name: det
 workspace: .
+save_path: out
 log:
   level: DEBUG
   output:
@@ -9,5 +10,3 @@ meta:
   train: file@./train.yaml
   fail:
     config_type: test_job
-    workspace: .
-    save_root: out

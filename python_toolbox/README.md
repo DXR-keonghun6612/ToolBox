@@ -51,16 +51,18 @@ graph RL
 - 작업 구성 설정 클래스는 사용처가 `Job_Config` 를 상속해 그 작업의 칸(기본값, 검사)을 더함 - 설정 파일의 `config_type` 이 `CONFIGS` 에서 고름. 같은 job 에 구성이 다른 설정을 바꿔 끼움
 - 작업 구성 설정에 `object_type` 없음 - meta 의 작업 이름이 곧 `JOBS` 의 등록 이름
 - Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 기능 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(일, 실패 판단)는 job
-- job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 결과는 `(코드, 내용)`. 기능 설정 남기기와 비교는 사용처 `Work`
+- job 은 `(이름, 바탕 경로, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 결과는 `(코드, 내용)`. 기능 설정 남기기와 비교는 사용처 `Work`
 - 사용처가 구현하는 것은 `Work` 하나 - 실행 방식(키 반복, 워커 풀)은 toolbox 하위 클래스의 `Run`, `Run` 이 돌리는 일은 초기화에서 정함
 - 실행 인자(돌릴 키, 워커 수)는 설정 밖 - `Run` 의 이름 있는 인자. 결과 정체성, 기능 설정에 안 섞임. launcher 는 `Run` 시그니처로 이름만 봄
 - 결과 코드는 `IntEnum` - 공용 `Code` 뒤에 실행 방식, 사용처의 enum 을 이어 붙임(첫 값 `max(앞) + 1`). 번호는 선언 차례, 읽는 쪽은 0 인지와 이름
 - 자식 프로세스는 부모가 사라지면 따라 끝남 - 자식이 부모를 감시(`Follow_parent`), 사슬로 아래까지. 죽은 부모는 자식을 못 끊음
 - 기능 설정 묶음의 값은 설정(`config_type` 이 있는 dict)이든 단순한 값이든 됨
-- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace` 와 저장 위치
-- job 저장 위치는 생성자가 정함 - 기본 `<workspace>/<save_root>/<이름>`, 다른 자리가 필요한 job 은 `Locate_save_root` 를 override. 그 아래는 `Work`
-- 읽는 자리 `workspace` 는 없으면 실패, 쓰는 자리(저장 위치)는 없으면 job `Run` 이 만들고 WARNING
-- 기록은 가진 쪽이 듦 - job 기록은 job 의 선언(`config.log`, job `workspace` 아래), Launcher 기록은 띄움과 결과만(launcher `workspace` 아래)
+- 경로 바탕은 launcher 가 쥠 - `workspace`, `save_path`(`workspace` 기준). meta 의 작업에는 경로 칸 없음
+- job 에 주는 바탕 둘 - 바탕 경로(작업마다 `workspace` / `<workspace>/<save_path>`, `Run` 의 `job_bases`), 저장 바탕 `<workspace>/<save_path>`
+- job 자리, 저장 위치는 job 생성자가 정함 - 기본 `<바탕 경로>/<이름>`(`Locate_workspace`), `<저장 바탕>/<이름>`(`Locate_save_root`). 다른 자리가 필요한 job 이 override. 저장 위치 아래는 `Work`
+- job 자리 아래 기록 `.log/`, cache `.cache/` - 그 job 만 씀. 폴더 이름은 job 클래스 상수(`LOG_DIR`, `CACHE_DIR`), override
+- 바탕 경로는 없으면 생성자가 실패, job 자리와 저장 위치는 없으면 job `Run` 이 만들고 WARNING
+- 기록은 가진 쪽이 듦 - job 기록은 job 의 선언(`config.log`, job 자리 아래), launcher 기록은 띄움과 결과만(launcher `workspace` 아래)
 - job 모듈 import 는 사용처 - 등록(`JOBS`, `CONFIGS`)되려면 launcher 를 짓기 전에
 - 폴더는 묶는 기준이 있을 때만 - `run/` 은 한 번의 실행, `file/` 은 디스패치 하나 뒤의 포맷 처리기
 - `__init__.py` 는 다시 내보낼 것이 있는 `file/` 에만 - 나머지는 namespace package, 모듈까지 적어 import
@@ -78,11 +80,11 @@ graph RL
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
 | `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
 | `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
-| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `Locate_save_root`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
+| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `Locate_workspace`, `Locate_save_root`, `LOG_DIR`, `CACHE_DIR`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
 | `Key_Job` | 부모 - `Work(키, **기능 설정)` 구현, 필요하면 `Keys`, `Prepare`, `Finish`, `Init_worker`. `Run(keys, workers)` | 키마다 같은 일을 하는 job |
 | `Follow_parent` | 함수 - 자식 프로세스가 시작할 때 부름 | 사용처가 직접 띄우는 `multiprocessing` 자식 |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
-| `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |
+| `Launcher` | 부모 - `config` 타입. `Run(names, job_args, job_bases)` - 바탕은 `Job_Base` | 사용처 진입점 |
 | `File_Process` | 부모 - 처리기, `FILE_PROCESS` 에 등록 | 새 파일 포맷 |
 
 ## Workflow

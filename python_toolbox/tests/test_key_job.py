@@ -44,7 +44,7 @@ class _No_choice(Key_Job):
 
 
 def _Keyed(tmp_path, name: str) -> Keyed_Job:
-    _job = Keyed_Job(name, tmp_path, log=None)
+    _job = Keyed_Job(name, tmp_path, save_root=str(tmp_path), log=None)
     _job.save_root.mkdir()
     return _job
 
@@ -98,21 +98,21 @@ def test_key_job_flow(tmp_path, caplog):
 
     # step : stop between keys - the rest not run, stopped code
     caplog.clear()
-    _stop = _Stops_first("stop", tmp_path, log=None)
+    _stop = _Stops_first("stop", tmp_path, save_root=str(tmp_path), log=None)
     assert _stop.Run()["stop"][0] == Code.STOPPED, "stop: stopped code"
     assert [_r.key for _r in _Messages(caplog, "key done")] == ["a"], "stop: second key not run"
 
     # step : stop inside a key - not a failure
     caplog.clear()
-    _inside = _Stops_inside("inside", tmp_path, log=None)
+    _inside = _Stops_inside("inside", tmp_path, save_root=str(tmp_path), log=None)
     assert _inside.Run(keys=["a"])["inside"][0] == Code.OK and _inside.failed_keys == [], "inside: not failed"
     assert [_r.key for _r in _Messages(caplog, "key stopped")] == ["a"], "inside: stopped record"
 
     # step : finish fails after the keys - its own code
-    _finish = _Finish_breaks("finish", tmp_path, log=None)
+    _finish = _Finish_breaks("finish", tmp_path, save_root=str(tmp_path), log=None)
     assert _finish.Run(keys=["a"])["finish"][0] == Key_Code.FINISH_FAILED, "finish: finish failed code"
 
     # step : no keys given to a job that does not choose - fails
-    _none = _No_choice("none", tmp_path, log=None)
+    _none = _No_choice("none", tmp_path, save_root=str(tmp_path), log=None)
     assert _none.Run()["none"][0] == Code.FAILED, "none: no keys fails"
     assert _none.Run(keys=["a"])["none"][0] == Code.OK, "none: given keys ok"

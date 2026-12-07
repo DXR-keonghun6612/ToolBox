@@ -34,10 +34,9 @@ def Host_child(folder: str) -> None:
 
 
 def Host_launcher(folder: str) -> None:
-    _meta = {"workspace": folder, "log": None,
-             "meta": {"pid_wait": {"config_type": "test_job", "workspace": folder, "save_root": "out"}}}
+    _meta = {"workspace": folder, "save_path": "out", "log": None, "meta": {"pid_wait": {"config_type": "test_job"}}}
     Launcher(meta=_meta).Run(["pid_wait"])
 
 
 def Host_key_job(folder: str) -> None:
-    _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root="out").Run(keys=["a", "b"], workers=2)
+    _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root=f"{folder}/out").Run(keys=["a", "b"], workers=2)
