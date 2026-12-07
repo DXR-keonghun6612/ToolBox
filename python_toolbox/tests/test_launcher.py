@@ -23,10 +23,9 @@ import pytest
 from support._jobs import Loop_Config, Model_Config
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.job import CONFIG_FILE, FAILED, KILLED, STOPPED
+from python_toolbox.run.job import FAILED, KILLED, STOPPED
 from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher, Launcher_Config
 from python_toolbox.run.log import LOG_DIR, Detach
-from python_toolbox.run.unit import Hash_of
 
 _RES = Path(__file__).parent / "resource" / "launcher"
 
@@ -92,16 +91,13 @@ def test_launcher_flow(tmp_path, monkeypatch):
         _Det_Launcher(meta=["not", "a", "mapping"])
         pytest.fail("build: meta not a mapping")
 
-    # step : run - each job in its own process, results by name, hash of the process configs, output in save_root
+    # step : run - each job in its own process, results by name, function configs by config_type, output in save_root
     _results = _launcher.Run()
-    _functions = {"model": _launcher.space.Build("train.meta.model", Base_Config),
-                "loop": _launcher.space.Build("train.meta.loop", Base_Config)}
-    assert type(_functions["model"]) is Model_Config and type(_functions["loop"]) is Loop_Config, \
-        "run: process configs by config_type"
-    assert _results["train"] == (0, Hash_of(_functions), "Done"), "run: ok job -> (0, process hash, Done)"
+    assert type(_launcher.space.Build("train.meta.model", Base_Config)) is Model_Config and \
+        type(_launcher.space.Build("train.meta.loop", Base_Config)) is Loop_Config, "run: function configs by config_type"
+    assert _results["train"] == (0, "Done"), "run: ok job -> (0, Done)"
     assert _results["fail"][0] == FAILED, "run: failing job -> failed code"
-    assert (tmp_path / "out" / "train" / "done.txt").read_text() == "64", "run: job wrote into its save_root"
-    assert (tmp_path / "out" / "train" / CONFIG_FILE).is_file(), "run: process configs left in save_root"
+    assert (tmp_path / "out" / "train" / "done.txt").read_text() == "64 ", "run: job wrote into its save_root"
 
     # step : records - launcher: launched and ended per job, jobs: their own by default, all under the workspace
     _all = _Events(tmp_path)
@@ -111,42 +107,40 @@ def test_launcher_flow(tmp_path, monkeypatch):
         [("job ended", "fail"), ("job ended", "train"), ("job launched", "fail"), ("job launched", "train")], \
         "record: launched and ended per job"
 
-    # step : a meta change after build reaches the next run - same save_root with other process configs fails
-    _launcher.space.Override(["train.meta.model.patch=7"])
-    assert _launcher.Run(["train"])["train"][0] == FAILED, "change: saved process configs differ"
-    _launcher.space.Override(["train.save_root=out/train7"])
+    # step : a meta change after build reaches the next run; a plain value goes to Work as is; names pick the jobs
+    _launcher.space.Override(["train.meta.model.patch=7", "train.meta.tag=plain", "train.save_root=out/train7"])
     _named = _launcher.Run(["train"])
     assert set(_named) == {"train"} and _named["train"][0] == 0, "names: only the named job"
-    assert (tmp_path / "out" / "train7" / "done.txt").read_text() == "7", "change: built at run"
+    assert (tmp_path / "out" / "train7" / "done.txt").read_text() == "7 plain", "change: built at run, plain value as is"
     with pytest.raises(KeyError):
         _launcher.Run(["nowhere"])
 
     # step : CLI - argv cut into the launcher file, overrides, job names; exit code is the number of not-ok jobs
-    assert _Det_Launcher.Main([_file, "train", "train.meta.model.patch=64"]) == 0, "cli: same identity ok"
+    assert _Det_Launcher.Main([_file, "train", "train.meta.model.patch=5"]) == 0, "cli: named job ok"
+    assert (tmp_path / "out" / "train" / "done.txt").read_text() == "5 ", "cli: override reached the job"
     assert _Det_Launcher.Main([_file, "fail"]) == 1, "cli: one failed"
     with pytest.raises(ValueError):
         _Det_Launcher.Main([])
     with pytest.raises(KeyError):   # `=` 를 빠뜨린 덮어쓰기는 job 이름으로 읽혀 meta 에 없다고 실패
         _Det_Launcher.Main([_file, "train.meta.loop.max_iters10"])
 
-    # step : a broken job config, process config or job name stops the run before any launch
+    # step : a broken job config, function config or job name stops the run before any launch
     _count = len(_Events(tmp_path))
     for _bad, _error in [("train.meta.loop.max_iter=1", TypeError), ("train.meta.loop.config_type=nowhere", KeyError),
-                         ("train.meta.loop.config_type=", ValueError), ("train.bogus=1", TypeError),
-                         ("ghost.workspace=.", KeyError)]:
+                         ("train.bogus=1", TypeError), ("ghost.workspace=.", KeyError)]:
         _bad_launcher = _Det_Launcher(_file, [_bad])
         with pytest.raises(_error):
             _bad_launcher.Run()
     assert len(_Events(tmp_path)) == _count, "broken: nothing launched, nothing recorded"
 
     # step : a job that cannot be built in its process - the reason as the result
-    _code, _, _content = _Det_Launcher(_file, ["train.workspace=nowhere"]).Run(["train"])["train"]
+    _code, _content = _Det_Launcher(_file, ["train.workspace=nowhere"]).Run(["train"])["train"]
     assert _code == FAILED and "FileNotFoundError" in _content, "build fail: reason in the result"
 
     # step : a job process that ends without a result - its own exit code, or killed by a signal
-    _code, _, _content = _Det_Launcher(_file, ["crash.workspace=.", "crash.save_root=out/crash"]).Run(["crash"])["crash"]
+    _code, _content = _Det_Launcher(_file, ["crash.workspace=.", "crash.save_root=out/crash"]).Run(["crash"])["crash"]
     assert _code == 5 and "without a result" in _content, "crash: exit code, no result"
-    _code, _, _content = _Det_Launcher(_file, ["killed.workspace=.", "killed.save_root=out/killed"]).Run(["killed"])[
+    _code, _content = _Det_Launcher(_file, ["killed.workspace=.", "killed.save_root=out/killed"]).Run(["killed"])[
         "killed"]
     assert _code == KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
 
@@ -168,6 +162,6 @@ def test_launcher_flow(tmp_path, monkeypatch):
     shutil.copy(_RES / "big.yaml", tmp_path / "big.yaml")
     _swapped = _Det_Launcher(_file, ["train.meta.model=file@./big.yaml", "train.save_root=out/big"])
     assert _swapped.Run(["train"])["train"][0] == 0, "override: job ran with the swapped file"
-    assert (tmp_path / "out" / "big" / "done.txt").read_text() == "128", "override: swapped file reached the job"
+    assert (tmp_path / "out" / "big" / "done.txt").read_text() == "128 ", "override: swapped file reached the job"
 
     Detach(LAUNCHER_LOGGER)
