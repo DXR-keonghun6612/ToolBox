@@ -1,6 +1,9 @@
 """table 칸 선언 - 검사, 값 검사, 보일 글자, 정렬 자리.
 
-칸 선언은 dict 하나 - `name`, `type`, `editable`, `open`, `width`(폭 비율, 양의 정수). yaml 설정이 줌.
+칸 선언은 dict 하나 - `name`, `type`, `editable`, `open`, `width`(폭 비율, 양의 정수), `format`(보일 글자 꼴). yaml 설정이 줌.
+
+- `format` 은 파이썬 format spec(`,` 천 단위, `.1%`, `.4f`) - int, float, str 칸만. 값은 그대로, 보일 글자만
+- `color` 칸의 값은 `(r, g, b)` 0 ~ 1 - 칸 배경으로 그리고 글자는 없음. 편집 안 됨
 """
 
 from __future__ import annotations
@@ -10,13 +13,16 @@ from typing import Any
 __all__ = ["TYPES", "Blank", "Check_columns", "Check_value", "Order", "Text"]
 
 #: `type` 이름 -> 값의 파이썬 타입.
-TYPES: dict[str, type] = {"bool": bool, "int": int, "float": float, "str": str}
+TYPES: dict[str, type] = {"bool": bool, "int": int, "float": float, "str": str, "color": tuple}
 
 #: 빠지면 실패하는 키.
 _REQUIRED = ("name", "type")
 
 #: 빠지면 그 값으로 채우는 키.
-_OPTIONAL: dict[str, Any] = {"editable": False, "open": None, "width": None}
+_OPTIONAL: dict[str, Any] = {"editable": False, "open": None, "width": None, "format": None}
+
+#: `format` 을 받는 칸 `type`.
+_FORMATTED = ("int", "float", "str")
 
 
 def Check_columns(columns: list[dict]) -> list[dict]:
@@ -26,8 +32,10 @@ def Check_columns(columns: list[dict]) -> list[dict]:
         columns: 칸 선언. 차례가 곧 보이는 차례.
 
     Raises:
-        ValueError: 키가 빠지거나 모를 때, `name` 이 겹칠 때, `type` 을 모를 때.
-        TypeError: `editable` 이 bool 이 아닐 때, `open` 이 글자가 아닐 때, `width` 가 양의 정수가 아닐 때.
+        ValueError: 키가 빠지거나 모를 때, `name` 이 겹칠 때, `type` 을 모를 때, `format` 이 그 `type` 에 안 맞을 때,
+            `color` 칸이 `editable` 일 때.
+        TypeError: `editable` 이 bool 이 아닐 때, `open` 이 글자가 아닐 때, `width` 가 양의 정수가 아닐 때,
+            `format` 이 글자가 아닐 때.
     """
     _out: list[dict] = []
     _seen: set[str] = set()
@@ -51,20 +59,48 @@ def Check_columns(columns: list[dict]) -> list[dict]:
         _w = _full["width"]
         if _w is not None and (type(_w) is not int or _w <= 0):
             raise TypeError(f"column {_col['name']!r}: width must be a positive int - got {_w!r}")
+        _Check_format(_full)
+        if _full["type"] == "color" and _full["editable"]:
+            raise ValueError(f"column {_col['name']!r}: color is not editable")
         _seen.add(_col["name"])
         _out.append(_full)
     return _out
+
+
+def _Check_format(column: dict) -> None:
+    """`format` 이 글자이고 그 칸 `type` 의 빈 값에 쓸 수 있나. 없으면 지나감.
+
+    Raises:
+        TypeError: 글자가 아닐 때.
+        ValueError: `format` 을 안 받는 `type` 일 때, 그 `type` 에 안 맞는 spec 일 때.
+    """
+    _spec = column["format"]
+    if _spec is None:
+        return
+    if not isinstance(_spec, str):
+        raise TypeError(f"column {column['name']!r}: format must be text - got {_spec!r}")
+    if column["type"] not in _FORMATTED:
+        raise ValueError(f"column {column['name']!r}: format only for {list(_FORMATTED)} - got {column['type']}")
+    try:
+        format(Blank(column), _spec)
+    except ValueError as _e:
+        raise ValueError(f"column {column['name']!r}: format {_spec!r} does not fit {column['type']} - {_e}") from _e
 
 
 def Check_value(column: dict, value: Any) -> None:
     """값이 칸 `type` 과 맞나. None 은 빈칸이라 늘 맞음.
 
     타입은 정확히 같아야 함 - bool 은 int 칸에 안 들어감. 예외는 float 칸의 int - yaml, JSON 이 `1.0` 을 `1` 로 적음.
+    `color` 는 0 ~ 1 수 셋의 tuple.
 
     Raises:
         TypeError: 어긋날 때.
+        ValueError: `color` 의 수가 셋이 아니거나 0 ~ 1 밖일 때.
     """
     if value is None:
+        return
+    if column["type"] == "color":
+        _Check_color(column, value)
         return
     _want = TYPES[column["type"]]
     if type(value) is not _want and not (_want is float and type(value) is int):
@@ -72,13 +108,28 @@ def Check_value(column: dict, value: Any) -> None:
                         f"got {value!r} ({type(value).__name__})")
 
 
+def _Check_color(column: dict, value: Any) -> None:
+    """`(r, g, b)` - tuple, 수 셋(bool 아님), 0 ~ 1.
+
+    Raises:
+        TypeError: tuple 이 아니거나 수가 아닐 때.
+        ValueError: 셋이 아니거나 0 ~ 1 밖일 때.
+    """
+    if type(value) is not tuple or any(type(_c) not in (int, float) for _c in value):
+        raise TypeError(f"column {column['name']!r} is color - got {value!r}")
+    if len(value) != 3 or any(not 0 <= _c <= 1 for _c in value):
+        raise ValueError(f"column {column['name']!r} is color (r, g, b) in 0 .. 1 - got {value!r}")
+
+
 def Text(column: dict, value: Any) -> str:
-    """값 -> 보일 글자. None 은 빈 글자."""
-    return "" if value is None else str(value)
+    """값 -> 보일 글자. None, `color` 는 빈 글자. `format` 이 있으면 그 꼴로."""
+    if value is None or column["type"] == "color":
+        return ""
+    return str(value) if column["format"] is None else format(value, column["format"])
 
 
 def Blank(column: dict) -> Any:
-    """그 칸 타입의 빈 값 - `False`, `0`, `0.0`, `""`."""
+    """그 칸 타입의 빈 값 - `False`, `0`, `0.0`, `""`, `()`."""
     return TYPES[column["type"]]()
 
 

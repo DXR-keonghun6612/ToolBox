@@ -1,4 +1,4 @@
-"""table model - 행 넣기, 붙이기, 거르기, 정렬 사슬, 편집, CSV 줄 흐름.
+"""table model - 행 넣기, 붙이기, 거르기, 정렬 사슬, 편집, 편집 알림, CSV 줄, 몇 행만 바꾸기, 보이는 꼴 흐름.
 
 행은 dict 통째로 듦 - 칸 선언에 없는 키는 안 보일 뿐. 정렬, 거르기는 보이는 순서만 바꿈.
 """
@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPersistentModelIndex, Qt
 
 from ui_toolbox.component.table._model import Pattern, Table_model
 
@@ -76,5 +76,34 @@ def test_table_model_flow():
     assert not _m.flags(_m.index(1, 2)) & Qt.ItemFlag.ItemIsUserCheckable, "check: none for None"
     assert not _m.flags(_m.index(0, 0)) & Qt.ItemFlag.ItemIsEditable, "edit: off by default"
 
+    # 단계 : 편집 알림 - 사람이 바꾼 칸만 `edited`, 같은 값은 안 냄
+    _edits: list = []
+    _m.edited.connect(lambda at, name, value: _edits.append((at, name, value)))
+    _m.setData(_m.index(0, 1), 3.0)
+    _m.setData(_m.index(0, 1), 3.0)
+    assert _edits == [(0, "n", 3.0)], "edited: source row, name, value once"
+
     # 단계 : CSV 줄 - 머리글은 칸 이름, 값은 보이는 글자
     assert _m.titles() == ["k", "n", "on"] and _m.line(1) == ["b", "", ""], "CSV line"
+
+    # 단계 : 몇 행만 바꾸기 - 정렬 자리로 옮기고, 붙잡은 자리(선택)는 원본 행을 따라감
+    _m.set_rows([{"k": "a", "n": 1.0}, {"k": "b", "n": 2.0}, {"k": "c", "n": 3.0}])
+    _m.cycle(1)
+    _held = QPersistentModelIndex(_m.index(_m.shown(0), 0))
+    _m.update_rows({0: {"k": "a", "n": 9.0}})
+    assert _shown(_m) == ["b", "c", "a"], "update: sorted position"
+    assert _m.source(_held.row()) == 0, "update: held index follows the source row"
+
+    # 실패 갈래 : 몇 행만 바꾸기 - 하나라도 어긋나면 하나도 안 바꿈, 없는 자리
+    with pytest.raises(TypeError):
+        _m.update_rows({1: {"k": "b", "n": 5.0}, 2: {"k": 3}})
+    assert _m.row(1)["n"] == 2.0, "update failure: nothing changed"
+    with pytest.raises(IndexError):
+        _m.update_rows({7: {"k": "x"}})
+
+    # 단계 : 보이는 꼴 - 수 칸 오른쪽 맞춤, color 칸은 배경만
+    _c = Table_model([{"name": "c", "type": "color"}, {"name": "n", "type": "int"}])
+    _c.set_rows([{"c": (1.0, 0.0, 0.0), "n": 1}])
+    assert _c.data(_c.index(0, 0), Qt.ItemDataRole.BackgroundRole).red() == 255, "color: background"
+    assert _c.data(_c.index(0, 0)) is None, "color: no text"
+    assert _c.data(_c.index(0, 1), Qt.ItemDataRole.TextAlignmentRole) & Qt.AlignmentFlag.AlignRight, "number: right"
