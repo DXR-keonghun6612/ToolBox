@@ -59,6 +59,17 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert "job.broken" not in _pop.log.toPlainText() and _pop.state.text().startswith("끝 - 성공"), "names: only the named job"
     assert _pop.state.text().endswith("Done"), f"names: one job's content as is {_pop.state.text()}"
 
+    # step : job args - passed to the launcher as is, a wrong name fails before launch
+    _main.launcher = Launcher(_FILE, ["keyed.config_type=ui_test_job", "keyed.workspace=.", "keyed.save_root=out/keyed"])
+    _main.launch(_pop, names=["keyed"], job_args={"keyed": {"keys": ["k1"]}})
+    _wait(lambda: not _pop.running)
+    assert "job.keyed - keyed work k1" in _pop.log.toPlainText() and _pop.state.text().startswith("끝 - 성공"), \
+        f"job args: keys reached the job {_pop.state.text()}"
+    _main.launch(_pop, names=["keyed"], job_args={"keyed": {"key": ["k1"]}})
+    _wait(lambda: not _pop.running)
+    assert _pop.state.text().startswith("끝 - 실패") and "ValueError" in _pop.state.text(), \
+        f"job args: wrong name fails before launch {_pop.state.text()}"
+
     # step : stop - the button asks the launcher, the waiting job ends by its own work with the stop code
     _main.launcher = Launcher(_FILE, ["wait.config_type=ui_test_job", "wait.workspace=.", "wait.save_root=out/wait"])
     _main.launch(_pop, names=["wait"])

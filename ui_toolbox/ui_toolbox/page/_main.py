@@ -11,13 +11,13 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtWidgets import QMainWindow, QWidget
 from python_toolbox.file import Make_dict_from
-from python_toolbox.run.job import FAILED
+from python_toolbox.run.job import Code
 from python_toolbox.run.launcher import Launcher
 from python_toolbox.run.log import EVENT_FILE, LOG_DIR
 
@@ -80,8 +80,9 @@ class Main(QMainWindow):
         """창이 닫힐 때 부를 것 - 감시, 타이머, 프로세스 멈춤. 넣은 차례로 부름."""
         self._stops.append(stop)
 
-    def launch(self, popup: Progress_popup, lock: tuple[QWidget, ...] = (), names: Sequence[str] | None = None) -> None:
-        """`launcher.Run(names)` 을 작업 스레드에서 돌리고 popup 에 보임. 결과는 `end` - `Run` 의 코드, 내용 그대로.
+    def launch(self, popup: Progress_popup, lock: tuple[QWidget, ...] = (), names: Sequence[str] | None = None,
+               job_args: Mapping[str, Mapping[str, Any]] | None = None) -> None:
+        """`launcher.Run(names, job_args)` 을 작업 스레드에서 돌리고 popup 에 보임. 결과는 `end` - `Run` 의 코드, 내용 그대로.
 
         popup 은 launcher `workspace` 의 기록 파일을 따라 읽음, 전체는 돌릴 job 수. 멈춤 버튼은 `launcher.Stop`.
 
@@ -89,6 +90,7 @@ class Main(QMainWindow):
             popup: 진행 화면.
             lock: 끝까지 잠글 위젯.
             names: 돌릴 job 이름. 비면 meta 의 job 전부.
+            job_args: 작업 이름 -> 그 job `Run` 의 이름 있는 인자(예 : 돌릴 키). 이름 검사는 launcher - 틀리면 popup 의 실패로.
 
         Raises:
             RuntimeError: `launcher` 가 빔. popup 의 앞 진행이 안 끝남 - `Progress_popup.begin` 그대로.
@@ -102,7 +104,8 @@ class Main(QMainWindow):
             popup.stop_requested.connect(self._stop_launcher)
             self._launch_popups.add(id(popup))
         popup.begin(lock, log_file=_launcher.workspace / LOG_DIR / EVENT_FILE, total=len(_names))
-        threading.Thread(target=_Run_launcher, args=(_launcher, popup, _names), name="launcher-run", daemon=True).start()
+        threading.Thread(target=_Run_launcher, args=(_launcher, popup, _names, job_args), name="launcher-run",
+                         daemon=True).start()
 
     def _stop_launcher(self) -> None:
         if self.launcher is not None:
@@ -114,15 +117,16 @@ class Main(QMainWindow):
         super().closeEvent(event)
 
 
-def _Run_launcher(launcher: Launcher, popup: Progress_popup, names: list[str]) -> None:
-    """작업 스레드 하나 - `Run` 의 코드, 내용으로 popup 을 끝냄. 띄우기 전 실패(설정 짓기, 없는 이름 등)는 `FAILED` 와 그 사유.
+def _Run_launcher(launcher: Launcher, popup: Progress_popup, names: list[str],
+                  job_args: Mapping[str, Mapping[str, Any]] | None) -> None:
+    """작업 스레드 하나 - `Run` 의 코드, 내용으로 popup 을 끝냄. 띄우기 전 실패(설정 짓기, 없는 이름, job 인자 등)는 `FAILED` 와 그 사유.
 
     job 하나면 그 코드, 내용 그대로. 여럿이면 코드는 처음 0 아닌 것, 내용은 job 마다 `<이름> : <내용>`.
     """
     try:
-        _results = launcher.Run(names)
+        _results = launcher.Run(names, job_args)
     except Exception as _e:  # noqa: BLE001 - 작업 스레드의 실패는 popup 의 끝으로 보임, 다시 던지면 아무도 못 받음
-        popup.end(FAILED, f"{type(_e).__name__}: {_e}")
+        popup.end(Code.FAILED, f"{type(_e).__name__}: {_e}")
         return
     if len(_results) == 1:
         ((_code, _content),) = _results.values()
