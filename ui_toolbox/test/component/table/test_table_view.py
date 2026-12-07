@@ -1,6 +1,6 @@
-"""table 보기 - 고르기와 open, 머리글 정렬, 거르기 줄, 칸 폭, 메뉴, CSV 파일 흐름.
+"""table 보기 - 선택과 open, 여럿 선택, 행 바꾸기, 편집 알림, 머리글 정렬, 거르기 줄, 칸 폭, 칸 숨기기, 메뉴, CSV 파일 흐름.
 
-`open` : table 설정에 붙으면 고른 행이 바뀔 때 행 dict, 칸에 붙으면 그 칸 더블클릭에 그 칸 값.
+`open` : table 설정에 붙으면 선택한 행이 바뀔 때 행 dict, 칸에 붙으면 그 칸 더블클릭에 그 칸 값.
 """
 
 from __future__ import annotations
@@ -10,11 +10,12 @@ from unittest import mock
 import pytest
 from PySide6.QtWidgets import QFileDialog
 
-from ui_toolbox.component.table._view import _Column_pick, Table_view
+from ui_toolbox.component.table._export import Column_pick
+from ui_toolbox.component.table._view import Table_view
 
 _COLS = [{"name": "key", "type": "str", "width": 1},
          {"name": "path", "type": "str", "open": "detail", "width": 3},
-         {"name": "n", "type": "int"}]
+         {"name": "n", "type": "int", "editable": True}]
 
 
 def test_table_view_flow(tmp_path):
@@ -27,10 +28,25 @@ def test_table_view_flow(tmp_path):
     _v.open_requested.connect(lambda r, p: _open.append((r, p)))
     _v.selected.connect(_sel.append)
 
-    # 단계 : 고르기 - selected, 행 open
+    # 단계 : 선택 - selected, 행 open
     _v.select(1)
     assert _sel == [1] and _open[-1] == ("summary", _v.rows()[1]), "select: row dict to summary"
     assert _v.current() == 1 and _v.selection() == [1], "select: current, selection"
+
+    # 단계 : 여럿 선택 - 코드가 선택, 알림을 끄면 신호 없음, 짚은 행은 첫 것
+    _n = len(_sel)
+    _v.select_rows([0, 1], notify=False)
+    assert len(_sel) == _n and _v.selection() == [0, 1] and _v.current() == 0, "select rows: silent, current first"
+
+    # 단계 : 행 바꾸기 - 선택은 원본 행을 따라감
+    _v.update_rows({1: {"key": "a", "path": "/a.yaml", "n": 5}})
+    assert _v.selection() == [0, 1] and _v.rows()[1]["n"] == 5, "update: selection kept"
+
+    # 단계 : 편집 알림 - 사람이 바꾼 칸을 그대로 넘김
+    _edits: list = []
+    _v.edited.connect(lambda at, name, value: _edits.append((at, name, value)))
+    _v._model.setData(_v._model.index(_v._model.shown(1), 2), 1)
+    assert _edits == [(1, "n", 1)], "edited: relayed from model"
 
     # 단계 : 칸 더블클릭 - 칸 open, open 없는 칸은 안 냄
     _dbl: list = []
@@ -56,15 +72,33 @@ def test_table_view_flow(tmp_path):
     _widths = [_v._view.columnWidth(_c) for _c in range(3)]
     assert sum(_widths) == _v._view.viewport().width(), f"width: sum fits the view {_widths}"
     assert _widths[1] > _widths[0] * 2, f"width: ratio 1 : 3 kept {_widths}"
+
+    # 단계 : 칸 숨기기 - 보이는 칸이 표 폭을 나눔, 다시 보이면 비율이 남음
+    _v.set_hidden({"path"})
+    _shown = [_v._view.columnWidth(_c) for _c in (0, 2)]
+    assert _v._view.isColumnHidden(1) and sum(_shown) == _v._view.viewport().width(), f"hide: rest fit {_shown}"
+    _v.set_hidden(set())
+    _widths = [_v._view.columnWidth(_c) for _c in range(3)]
+    assert sum(_widths) == _v._view.viewport().width() and _widths[1] > _widths[0], f"unhide: fit again {_widths}"
     _v.hide()
 
-    # 단계 : CSV - 머리글은 칸 이름, 값은 보이는 글자, BOM, 고른 칸만
+    # 실패 갈래 : 칸 숨기기 - 없는 칸, 전부
+    with pytest.raises(KeyError):
+        _v.set_hidden({"nothing"})
+    with pytest.raises(ValueError):
+        _v.set_hidden({"key", "path", "n"})
+
+    # 단계 : CSV - 머리글은 칸 이름, 값은 보이는 글자, BOM, 칸은 보이는 칸 또는 정한 칸
     _path = tmp_path / "t.csv"
     assert _v.write_csv(_path) == 2, "CSV: row count"
     assert _path.read_text(encoding="utf-8-sig").splitlines() == ["key,path,n", "b,/b.yaml,2", "a,/a.yaml,1"], "CSV: content"
     assert _path.read_bytes().startswith(b"\xef\xbb\xbf"), "CSV: BOM"
     _v.write_csv(_path, [1], ["n", "key"])
-    assert _path.read_text(encoding="utf-8-sig").splitlines() == ["key,n", "a,1"], "CSV: picked columns in table order"
+    assert _path.read_text(encoding="utf-8-sig").splitlines() == ["key,n", "a,1"], "CSV: named columns in table order"
+    _v.set_hidden({"path"})
+    _v.write_csv(_path, [1])
+    assert _path.read_text(encoding="utf-8-sig").splitlines() == ["key,n", "a,1"], "CSV: shown columns by default"
+    _v.set_hidden(set())
 
     # 단계 : 메뉴 - 글자가 행 수를 따름, 항목은 소비처가 뺌
     _v.select(0)
@@ -73,19 +107,19 @@ def test_table_view_flow(tmp_path):
     _v.menu.removeAction(_v.export_action)
     assert _v.menu.actions() == [], "menu: consumer removes items"
 
-    # 단계 : 칸 고르기 - 처음엔 다, 하나도 없으면 확인 꺼짐, 고른 칸으로 씀
-    _pick = _Column_pick(["key", "path", "n"], 2, _v)
+    # 단계 : 칸 선택 - 처음엔 다, 하나도 없으면 확인 꺼짐, 선택한 칸으로 씀
+    _pick = Column_pick(["key", "path", "n"], 2, _v)
     assert _pick.names() == ["key", "path", "n"] and _pick._ok.isEnabled(), "pick: all checked"
     for _b in _pick._boxes:
         _b.setChecked(False)
     assert not _pick._ok.isEnabled(), "pick: ok off without columns"
     _pick._boxes[2].setChecked(True)
     _out = tmp_path / "picked.csv"
-    with mock.patch.object(_Column_pick, "exec", return_value=1), \
-            mock.patch.object(_Column_pick, "names", return_value=["n"]), \
+    with mock.patch.object(Column_pick, "exec", return_value=1), \
+            mock.patch.object(Column_pick, "names", return_value=["n"]), \
             mock.patch.object(QFileDialog, "getSaveFileName", return_value=(str(_out), "")):
         _v._on_export()
-    assert _out.read_text(encoding="utf-8-sig").splitlines() == ["n", "2"], "export: picked column, picked row"
+    assert _out.read_text(encoding="utf-8-sig").splitlines() == ["n", "2"], "export: chosen column, selected row"
 
     # 실패 갈래 : 없는 칸
     with pytest.raises(KeyError):
