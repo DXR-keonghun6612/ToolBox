@@ -1,8 +1,9 @@
-"""root page 의 launcher - `launch` 가 `Run` 을 작업 스레드에서 돌리고, popup 이 launcher `workspace` 의 기록 파일 새 줄을
+"""root page 의 launcher - `launch` 가 `Run` 을 작업 스레드에서 돌리고, popup 이 넘어오는 기록(launcher logger, job stdout)을
 로그 칸으로, `job ended` 수를 진행으로 보임. 멈춤 버튼은 `launcher.Stop`.
 
-입력 `test/resource/launch/launcher.yaml` : `project_name: ui`, `workspace: .`, `meta.quick`, `meta.broken`(각자 `config_type`,
-`workspace: .`, `save_root`).
+입력 `test/resource/launch/`
+- `launcher.yaml` : `project_name: ui`, `workspace: .`, `save_path: out`, `meta.quick`, `meta.broken`(둘 다 `file@./job.yaml`)
+- `job.yaml` : `config_type: ui_test_job`, 기록 출력 `json` -> `stdout` 하나. 덮어쓰기로 다른 job 에도 씀
 job 은 `test/support/_launch_jobs.py` - job 프로세스가 다시 import 함. workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김.
 """
 
@@ -18,7 +19,10 @@ from python_toolbox.run.log import Detach
 
 from ui_toolbox.page import Main, Progress_popup
 
-_FILE = str(Path(__file__).parents[1] / "resource" / "launch" / "launcher.yaml")
+_RES = Path(__file__).parents[1] / "resource" / "launch"
+_FILE = str(_RES / "launcher.yaml")
+#: 덮어쓰기로 job 하나를 meta 에 - `job.yaml` 그대로.
+_JOB = f"file@{_RES / 'job.yaml'}"
 
 
 def _wait(ready, ms: int = 30000) -> None:
@@ -60,7 +64,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert _pop.state.text().endswith("Done"), f"names: one job's content as is {_pop.state.text()}"
 
     # step : job args - passed to the launcher as is, a wrong name fails before launch
-    _main.launcher = Launcher(_FILE, ["keyed.config_type=ui_test_job", "keyed.workspace=.", "keyed.save_root=out/keyed"])
+    _main.launcher = Launcher(_FILE, [f"keyed={_JOB}"])
     _main.launch(_pop, names=["keyed"], job_args={"keyed": {"keys": ["k1"]}})
     _wait(lambda: not _pop.running)
     assert "job.keyed - keyed work k1" in _pop.log.toPlainText() and _pop.state.text().startswith("끝 - 성공"), \
@@ -71,7 +75,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
         f"job args: wrong name fails before launch {_pop.state.text()}"
 
     # step : stop - the button asks the launcher, the waiting job ends by its own work with the stop code
-    _main.launcher = Launcher(_FILE, ["wait.config_type=ui_test_job", "wait.workspace=.", "wait.save_root=out/wait"])
+    _main.launcher = Launcher(_FILE, [f"wait={_JOB}"])
     _main.launch(_pop, names=["wait"])
     _wait(lambda: "job.wait - work started" in _pop.log.toPlainText())
     _pop._stop.click()
@@ -82,7 +86,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert _pop.state.text().startswith("끝 - 실패"), f"stop: stopped job is not ok {_pop.state.text()}"
 
     # step : a run that fails before launch - the reason in the log, ended as failed
-    _main.launcher = Launcher(_FILE, ["ghost.config_type=ui_test_job", "ghost.workspace=."])
+    _main.launcher = Launcher(_FILE, [f"ghost={_JOB}"])
     _main.launch(_pop)
     _wait(lambda: not _pop.running)
     assert _pop.state.text().startswith("끝 - 실패 1") and "KeyError" in _pop.state.text(), "not launched: reason"

@@ -1,0 +1,5 @@
+config_type: ui_test_job
+log:
+  output:
+    - format: json
+      to: stdout
