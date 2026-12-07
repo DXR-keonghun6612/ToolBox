@@ -6,14 +6,16 @@ meta 공간은 하나 - 맨 위 key 가 작업 이름, 값이 작업 구성 설�
 `file@` 는 값이 나온 쪽 기준 - 파일은 그 폴더, dict 는 받은 폴더.
 job 클래스는 작업 이름으로 `JOBS`, 기능 설정 클래스는 `config_type` 으로 `CONFIGS`. 등록되려면 그 모듈이 먼저 import 되어야 함 - 사용처 몫.
 `Run` 은 고른 job(비면 meta 전부)의 작업 구성 설정, 기능 설정, job 클래스를 먼저 지은 뒤 띄움 - 하나라도 실패하면 아무것도 안 띄움.
-job 은 자기 프로세스에서 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**job 인자, **기능 설정)` - job 은 launcher 를 모름.
+job 은 자기 프로세스에서 `(이름, 바탕 경로, **작업 구성 칸)` 으로 지어지고 `Run(**job 인자, **기능 설정)` - job 은 launcher 를 모름.
+job 경로 바탕 둘은 launcher 가 줌 - 바탕 경로(작업마다 `workspace` 또는 `<workspace>/<save_path>`, `job_bases`), 저장 바탕
+`<workspace>/<save_path>`. meta 의 작업에는 경로 칸 없음.
 job 인자는 이번 실행만의 값 - job 클래스 `Run` 의 이름 있는 인자. 이름은 띄우기 전에 그 시그니처로 봄, 값은 job 이 봄.
 job 프로세스는 launcher 가 사라지면 같이 끝남 - `Follow_parent`.
 멈춤은 요청만(`Stop`) - job 마다의 pipe 로 보내고, job 프로세스가 받아 `job.stop()`. 끝내는 것은 job.
 launcher 기록(`LAUNCHER_LOGGER`)은 둘만 - 띄움(이름, 시각), 결과(이름, 코드, 내용). 세부는 job 기록.
 기능 설정은 `config_type` 이 있는 dict 면 설정으로 짓고, 아니면 단순한 값 그대로.
-경로는 launcher, job 이 따로 - launcher 는 자기 `workspace`(그 아래 `LOG_DIR` 에 자기 기록), job 경로는 작업 구성 설정.
-진입 둘 - CLI 는 `Main(argv)`(argv 를 잘라 짓고 돌림, 종료 코드는 0 아닌 job 수), 코드는 생성자 + `Run(names, job_args)`.
+기록은 launcher, job 이 따로 - launcher 는 자기 `workspace` 아래 `LOG_DIR`, job 은 자기 자리 아래.
+진입 둘 - CLI 는 `Main(argv)`(argv 를 잘라 짓고 돌림, 종료 코드는 0 아닌 job 수), 코드는 생성자 + `Run(names, job_args, job_bases)`.
 결과 없이 끝난 job 프로세스 - 신호로 끊겼으면 `KILLED`, 스스로 끝났으면 그 `exitcode`, 0 이면 `FAILED`.
 """
 from __future__ import annotations
@@ -24,6 +26,7 @@ import multiprocessing
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import Enum
 from multiprocessing.connection import Connection, wait
 from pathlib import Path
 from typing import Any, cast, get_type_hints
@@ -38,6 +41,15 @@ from .unit import Unit_Config
 LAUNCHER_LOGGER = "launcher"
 
 
+class Job_Base(str, Enum):
+    """job 에 줄 바탕 경로 - 작업마다 고름."""
+
+    #: launcher `workspace`.
+    WORKSPACE = "workspace"
+    #: `<workspace>/<save_path>` - 고르지 않은 작업의 기본.
+    SAVE_PATH = "save_path"
+
+
 @dataclass
 class Launcher_Config(Unit_Config):
     """launcher 설정의 부모. 사용처가 상속해 자기 칸을 더함.
@@ -45,13 +57,15 @@ class Launcher_Config(Unit_Config):
     Attributes:
         log: launcher 자기 기록의 선언. 기본 `Default_log`.
         project_name: 프로젝트 이름 - 데이터.
-        workspace: launcher 자기 자리 - 있어야 함. 그 아래 `LOG_DIR` 에 자기 기록.
+        workspace: launcher 자기 자리 - 있어야 함. 그 아래 `LOG_DIR` 에 자기 기록. job 경로의 바탕.
+        save_path: 저장 바탕 - `workspace` 기준. 비면 `workspace`. job 저장 위치는 그 아래.
         meta: 작업 이름 -> 작업 구성 설정. `file@`, `config@`, `${경로}` 를 씀 - `Config_Space` 가 펼치고 풂.
     """
 
     log: Log_Config | None = field(default_factory=Default_log)
     project_name: str = ""
     workspace: str = ""
+    save_path: str = ""
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -62,6 +76,7 @@ class Launcher:
         config: launcher 설정에서 지은 자기 설정.
         space: meta 공간 - 값 변경은 여기에(`space.Override`).
         workspace: launcher 자기 자리.
+        save_path: 저장 바탕 - `<workspace>/<save_path>`.
         log: launcher 자기 기록의 logger.
     """
 
@@ -101,6 +116,7 @@ class Launcher:
         self.workspace = Path(self.config.workspace)
         if not self.workspace.is_dir():
             raise FileNotFoundError(f"{self.workspace}: launcher workspace not found")
+        self.save_path = self.workspace / self.config.save_path
         self.space = Config_Space(self.config.meta)
         self.space.Override(list(overrides))
 
@@ -130,33 +146,40 @@ class Launcher:
         _results = cls(argv[0], _overrides).Run(_names or None)
         return min(255, sum(1 for _code, _ in _results.values() if _code != 0))
 
-    def Run(self, names: Sequence[str] | None = None,
-            job_args: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Result]:
+    def Run(
+        self, names: Sequence[str] | None = None,
+        job_args: Mapping[str, Mapping[str, Any]] | None = None,
+        job_bases: Mapping[str, Job_Base | str] | None = None
+    ) -> dict[str, Result]:
         """고른 job 마다 작업 구성 설정, 기능 설정, job 클래스를 짓고, 자기 기록 선언을 걸고, job 마다 프로세스를 띄움.
-        결과가 들어오는 대로 기록.
+        결과가 들어오는 대로 기록. 저장 바탕이 없으면 띄우기 전에 만듦.
 
         결과 없이 끝난 job 프로세스 - 신호로 끊겼으면 `KILLED`(내용에 신호 번호), 스스로 끝났으면 그 `exitcode`, 0 이면 `FAILED`.
 
         Args:
             names: 돌릴 작업 이름 - meta 의 맨 위 key. 비면 meta 의 작업 전부.
             job_args: 작업 이름 -> 그 job `Run` 의 이름 있는 인자. 없는 작업은 빔.
+            job_bases: 작업 이름 -> job 에 줄 바탕 경로. 없는 작업은 `Job_Base.SAVE_PATH`.
 
         Returns:
             작업 이름 -> `(코드, 내용)`.
 
         Raises:
-            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름, 돌리지 않는 작업의 job 인자. 그 밖은 아래와 같음 - 모두 띄우기 전에.
+            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름, 돌리지 않는 작업의 job 인자, 바탕. 그 밖은 아래와 같음 - 모두 띄우기 전에.
             KeyError, ValueError, TypeError: 작업 구성 설정, 기능 설정 짓기 그대로.
-            ValueError: job `Run` 에 없는 job 인자 이름, 기능 설정과 겹치는 이름. 자기 기록 선언이 틀림 - `Attach` 그대로.
+            ValueError: job `Run` 에 없는 job 인자 이름, 기능 설정과 겹치는 이름, 모르는 바탕, meta 의 작업에 경로 칸.
+                자기 기록 선언이 틀림 - `Attach` 그대로.
         """
         _names = list(self.space.Get()) if names is None else list(names)
         _args = {_k: dict(_v) for _k, _v in (job_args or {}).items()}
-        _idle = sorted(set(_args) - set(_names))
+        _bases = {_k: Job_Base(_v) for _k, _v in (job_bases or {}).items()}
+        _idle = sorted((set(_args) | set(_bases)) - set(_names))
         if _idle:
-            raise KeyError(f"job args for jobs not run: {_idle}")
-        _jobs = {_name: self._Prepare(_name) for _name in _names}
+            raise KeyError(f"job args or bases for jobs not run: {_idle}")
+        _jobs = {_name: self._Prepare(_name, _bases.get(_name, Job_Base.SAVE_PATH)) for _name in _names}
         for _name, (_cls, _, _, _functions) in _jobs.items():
             _Check_job_args(_name, _cls, _args.get(_name, {}), _functions)
+        self.save_path.mkdir(parents=True, exist_ok=True)
 
         Begin_run()
         if self.config.log is not None:
@@ -199,19 +222,22 @@ class Launcher:
                 _results.update(_out)
         return _results
 
-    def _Prepare(self, name: str) -> tuple[type[Job], str, dict[str, Any], dict[str, Any]]:
-        """작업 하나의 `(job 클래스, workspace, 작업 구성 나머지 칸, 기능 설정들)`.
+    def _Prepare(self, name: str, base: Job_Base) -> tuple[type[Job], str, dict[str, Any], dict[str, Any]]:
+        """작업 하나의 `(job 클래스, 바탕 경로, 작업 구성 나머지 칸, 기능 설정들)`. 저장 바탕은 나머지 칸의 `save_root`.
 
         작업 구성 설정은 `config_type` 으로 `CONFIGS` 에서 - `Job_Config` 하위. 기능 설정은 `<이름>.meta.<기능>` 마다 `_Function`.
 
         Raises:
             KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름, `CONFIGS` 에 없는 `config_type`. 기능 설정 짓기 그대로.
-            ValueError: `config_type` 이 빔. 작업 구성 설정, 기능 설정 짓기 그대로.
+            ValueError: `config_type` 이 빔, meta 의 작업에 경로 칸(`workspace`, `save_root`). 작업 구성 설정, 기능 설정 짓기 그대로.
             TypeError: `Job_Config` 하위 아님. 작업 구성 설정, 기능 설정 짓기 그대로.
         """
         _config = self.space.Build(name, Job_Config)
+        if _config.workspace or _config.save_root:
+            raise ValueError(f"{name}: job paths are set by the launcher - remove workspace, save_root from the meta")
         _functions = {_k: self._Function(f"{name}.meta.{_k}") for _k in _config.meta}
-        return JOBS.Get(name, Job), _config.workspace, _config.Job_kwarg(), _functions
+        _base = self.workspace if base is Job_Base.WORKSPACE else self.save_path
+        return JOBS.Get(name, Job), str(_base), {**_config.Job_kwarg(), "save_root": str(self.save_path)}, _functions
 
     def _Function(self, at: str) -> Any:
         """기능 설정 하나 - `config_type` 이 있는 dict 면 설정으로 지음, 아니면 참조만 푼 값 그대로.

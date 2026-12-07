@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .job import Code, Job, Result
-from .log import LOG_DIR, Attach
+from .log import Attach
 from .process import START_METHOD, Follow_parent
 
 
@@ -114,7 +114,7 @@ class Key_Job(Job):
             _threads = max(1, (os.cpu_count() or 1) // _workers)
             with ProcessPoolExecutor(
                 _workers, mp_context=multiprocessing.get_context(START_METHOD), initializer=_Init_worker,
-                initargs=(type(self), self.name, str(self.workspace), self.config.Job_kwarg(), _threads),
+                initargs=(type(self), self.name, self.config.workspace, self.config.Job_kwarg(), _threads),
             ) as _pool:
                 _futures = {_pool.submit(_Work_key, _key, kw_function_configs): _key for _key in _keys}
                 for _future in as_completed(_futures):
@@ -200,5 +200,5 @@ def _Init_worker(cls: type[Key_Job], name: str, workspace: str, kwarg: dict[str,
     Follow_parent()
     _WORKER_JOB = cls(name, workspace, **kwarg)
     if _WORKER_JOB.config.log is not None:
-        Attach(_WORKER_JOB.log.name, _WORKER_JOB.config.log, Path(workspace) / LOG_DIR)
+        Attach(_WORKER_JOB.log.name, _WORKER_JOB.config.log, _WORKER_JOB.workspace / _WORKER_JOB.LOG_DIR)
     cls.Init_worker(threads)

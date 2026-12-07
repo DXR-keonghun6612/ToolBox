@@ -2,7 +2,8 @@
 
 작업 구성 설정 하나를 `CONFIGS` 에 등록 - `test_job`(`Job_Config` + `epochs`, 0 이하 거부). 작업 다섯이 같이 씀.
 기능 설정 둘을 `CONFIGS` 에 등록 - `test_model`(`patch`, `depth`), `test_loop`(`max_iters`).
-job 여덟을 `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름.
+job 아홉을 `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름.
+- `unbuilt` : 생성자가 `FileNotFoundError` - job 프로세스 안 짓기 실패
 - `train` : 작업 구성 설정 `epochs`, 기능 설정 `model.patch`, 단순한 값 `tag`(없으면 빈 글)를 자기 `save_root` 의 `done.txt` 에 씀
 - `fail` : ERROR 기록 하나 - 실패 코드
 - `crash` : 결과 없이 프로세스가 끝남 - 종료 코드 5
@@ -83,6 +84,13 @@ class Wait_Job(Job):
         _until = time.monotonic() + self.LIMIT
         while not self.stopped and time.monotonic() < _until:
             time.sleep(0.05)
+
+
+@JOBS.Register_module("unbuilt")
+class Unbuilt_Job(Job):
+    def __init__(self, name: str, workspace: str, **kwarg) -> None:
+        super().__init__(name, workspace, **kwarg)
+        raise FileNotFoundError("input not found")
 
 
 @JOBS.Register_module("pid_wait")
