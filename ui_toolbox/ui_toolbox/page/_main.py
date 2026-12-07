@@ -125,8 +125,8 @@ def _Run_launcher(launcher: Launcher, popup: Progress_popup, names: list[str]) -
         popup.end(FAILED, f"{type(_e).__name__}: {_e}")
         return
     if len(_results) == 1:
-        ((_code, _, _content),) = _results.values()
+        ((_code, _content),) = _results.values()
         popup.end(_code, _content)
         return
-    _code = next((_c for _c, _, _ in _results.values() if _c != 0), 0)
-    popup.end(_code, " / ".join(f"{_name} : {_content}" for _name, (_, _, _content) in _results.items()))
+    _code = next((_c for _c, _ in _results.values() if _c != 0), 0)
+    popup.end(_code, " / ".join(f"{_name} : {_content}" for _name, (_, _content) in _results.items()))
