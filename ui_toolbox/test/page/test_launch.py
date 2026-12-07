@@ -1,8 +1,8 @@
 """root page 의 launcher - `launch` 가 `Run` 을 작업 스레드에서 돌리고, popup 이 launcher `workspace` 의 기록 파일 새 줄을
 로그 칸으로, `job ended` 수를 진행으로 보임. 멈춤 버튼은 `launcher.Stop`.
 
-입력 `test/resource/launch/launcher.yaml` : `project_name: ui`, `workspace: .`, `meta.quick`, `meta.broken`(각자 `workspace: .`,
-`save_root`).
+입력 `test/resource/launch/launcher.yaml` : `project_name: ui`, `workspace: .`, `meta.quick`, `meta.broken`(각자 `config_type`,
+`workspace: .`, `save_root`).
 job 은 `test/support/_launch_jobs.py` - job 프로세스가 다시 import 함. workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김.
 """
 
@@ -60,7 +60,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert _pop.state.text().endswith("Done"), f"names: one job's content as is {_pop.state.text()}"
 
     # step : stop - the button asks the launcher, the waiting job ends by its own work with the stop code
-    _main.launcher = Launcher(_FILE, ["wait.workspace=.", "wait.save_root=out/wait"])
+    _main.launcher = Launcher(_FILE, ["wait.config_type=ui_test_job", "wait.workspace=.", "wait.save_root=out/wait"])
     _main.launch(_pop, names=["wait"])
     _wait(lambda: "job.wait - work started" in _pop.log.toPlainText())
     _pop._stop.click()
@@ -71,7 +71,7 @@ def test_main_launch_flow(tmp_path, monkeypatch):
     assert _pop.state.text().startswith("끝 - 실패"), f"stop: stopped job is not ok {_pop.state.text()}"
 
     # step : a run that fails before launch - the reason in the log, ended as failed
-    _main.launcher = Launcher(_FILE, ["ghost.workspace=."])
+    _main.launcher = Launcher(_FILE, ["ghost.config_type=ui_test_job", "ghost.workspace=."])
     _main.launch(_pop)
     _wait(lambda: not _pop.running)
     assert _pop.state.text().startswith("끝 - 실패 1") and "KeyError" in _pop.state.text(), "not launched: reason"

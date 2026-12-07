@@ -1,5 +1,6 @@
 """`Main.launch` test 의 job - job 프로세스(spawn)가 다시 import 하는 자리라 test 파일 밖.
 
+작업 구성 설정 `ui_test_job` 하나를 `CONFIGS` 에 등록 - 칸을 더하지 않은 `Job_Config` 하위. job 셋이 같이 씀.
 job 셋을 python_toolbox `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름. 기능 설정은 없음.
 - `quick` : 바로 끝남 - 정상 종료
 - `broken` : ERROR 기록 하나 - 실패
@@ -9,9 +10,16 @@ job 셋을 python_toolbox `JOBS` 에 등록 - 이름은 launcher meta 의 작업
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 
-from python_toolbox.config import Base_Config
-from python_toolbox.run.job import JOBS, Job
+from python_toolbox.config import CONFIGS, Base_Config
+from python_toolbox.run.job import JOBS, Job, Job_Config
+
+
+@CONFIGS.Register_module("ui_test_job")
+@dataclass
+class Ui_Test_Job_Config(Job_Config):
+    pass
 
 
 @JOBS.Register_module("quick")
