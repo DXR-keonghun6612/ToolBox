@@ -4,7 +4,7 @@
 
 ## 구조
 
-계층 셋 - `schema`, `file`, `registry` <- `config` <- `run/`. 같은 계층은 서로 모름. `run/` 안은 log <- unit <- job <- launcher.
+계층 셋 - `schema`, `file`, `registry` <- `config` <- `run/`. 같은 계층은 서로 모름. `run/` 안은 log, process <- unit <- job <- key_job, launcher.
 
 ```mermaid
 graph RL
@@ -19,7 +19,9 @@ graph RL
     subgraph run
         log["<b>log.py</b><br/>Log_Config, Attach"]
         unit["<b>unit.py</b><br/>Unit_Config, Diff"]
+        process["<b>process.py</b><br/>Follow_parent"]
         job["<b>job.py</b><br/>Job + Config, JOBS"]
+        key_job["<b>key_job.py</b><br/>Key_Job, Done"]
         launcher["<b>launcher.py</b><br/>Launcher + Config"]
     end
     config -->|Data_Schema 상속| schema
@@ -38,6 +40,10 @@ graph RL
     launcher -->|launcher 설정 - 파일, dict| config
     launcher -->|프로세스로 띄움| job
     launcher -->|자기 기록 선언| log
+    launcher -->|job 프로세스 - 부모 따라 끝남| process
+    key_job -->|Job 상속| job
+    key_job -->|워커 - 부모 따라 끝남| process
+    key_job -->|워커 기록 선언| log
 ```
 
 - 설정의 목표 - 파일, argv 로 meta 를 만들고 참조로 다른 값을 가져와, 필요한 설정 하나를 지음. hydra 와 비슷한 기능
@@ -46,6 +52,10 @@ graph RL
 - 작업 구성 설정에 `object_type` 없음 - meta 의 작업 이름이 곧 `JOBS` 의 등록 이름
 - Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 기능 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(일, 실패 판단)는 job
 - job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 결과는 `(코드, 내용)`. 기능 설정 남기기와 비교는 사용처 `Work`
+- 사용처가 구현하는 것은 `Work` 하나 - 실행 방식(키 반복, 워커 풀)은 toolbox 하위 클래스의 `Run`, `Run` 이 돌리는 일은 초기화에서 정함
+- 실행 인자(돌릴 키, 워커 수)는 설정 밖 - `Run` 의 이름 있는 인자. 결과 정체성, 기능 설정에 안 섞임. launcher 는 `Run` 시그니처로 이름만 봄
+- 결과 코드는 `IntEnum` - 공용 `Code` 뒤에 실행 방식, 사용처의 enum 을 이어 붙임(첫 값 `max(앞) + 1`). 번호는 선언 차례, 읽는 쪽은 0 인지와 이름
+- 자식 프로세스는 부모가 사라지면 따라 끝남 - 자식이 부모를 감시(`Follow_parent`), 사슬로 아래까지. 죽은 부모는 자식을 못 끊음
 - 기능 설정 묶음의 값은 설정(`config_type` 이 있는 dict)이든 단순한 값이든 됨
 - 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`(저장 기본 위치)
 - 읽는 자리 `workspace` 는 없으면 실패, 쓰는 자리 `save_root` 는 없으면 job `Run` 이 만들고 WARNING
@@ -68,6 +78,8 @@ graph RL
 | `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
 | `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
 | `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
+| `Key_Job` | 부모 - `Work(키, **기능 설정)` 구현, 필요하면 `keys`, `prepare`, `finish`, `init_worker`. `Run(keys, workers)` | 키마다 같은 일을 하는 job |
+| `Follow_parent` | 함수 - 자식 프로세스가 시작할 때 부름 | 사용처가 직접 띄우는 `multiprocessing` 자식 |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
 | `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |
 | `File_Process` | 부모 - 처리기, `FILE_PROCESS` 에 등록 | 새 파일 포맷 |
@@ -77,4 +89,4 @@ graph RL
 | 대상 | 목적 | 추가 의존 |
 | --- | --- | --- |
 | `pip install -e .` | 패키지 설치 | `pyyaml`, `python-dateutil` |
-| `pytest` | `tests/` 흐름 테스트. job 클래스는 `tests/support/` - spawn 자식이 다시 import | `dev` extra |
+| `pytest` | `tests/` 흐름 테스트. job 클래스, 프로세스 대상은 `tests/support/` - spawn 자식이 다시 import | `dev` extra |

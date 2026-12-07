@@ -1,5 +1,5 @@
 """Job - 이름, workspace, 작업 구성 칸으로 지어지고, `Run(**기능 설정)` 이 기록을 걸고 `save_root` 를 만든 뒤 Work 를 돌려
-`{이름: (코드, 내용)}` 를 돌려줌.
+`{이름: (코드, 내용)}` 를 돌려줌. 코드는 `Code`, 이어 붙인 enum 의 코드는 `fail`, `Job_Error` 로 매김.
 
 입력 파일 없음. workspace 는 케이스마다 빈 폴더(`tmp_path`), 기록은 pytest 의 `caplog` 와 job 이 쓴 파일.
 """
@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
+from enum import IntEnum
 from typing import Any
 
 import pytest
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.job import FAILED, OK, STOPPED, Job
+from python_toolbox.run.job import Code, Job, Job_Error
 from python_toolbox.run.log import LOG_DIR, Attach, Detach, Log_Config, Log_Output
 
 
@@ -37,6 +38,19 @@ class _Reports_error(Job):
 class _Raises(Job):
     def Work(self, **kw_function_configs: Any) -> None:
         raise RuntimeError("boom")
+
+
+class _Own_code(IntEnum):
+    LIGHT = max(Code) + 1
+    HEAVY = max(Code) + 2
+
+
+class _Coded(Job):
+    """`fail` 로 `LIGHT`, 이어 `HEAVY` 의 `Job_Error` - 큰 코드로 끝남."""
+
+    def Work(self, **kw_function_configs: Any) -> None:
+        self.fail(_Own_code.LIGHT, "light point")
+        raise Job_Error(_Own_code.HEAVY, "heavy point")
 
 
 class _Stops(Job):
@@ -66,34 +80,41 @@ def test_job_flow(tmp_path, caplog):
 
     # step : clean work - result keyed by name, save_root made with a warning, configs and plain values reach Work
     _out = _job.Run(**_model, tag="first")
-    assert _out == {"quiet": (OK, "Done")}, "ok: name -> (0, Done)"
+    assert _out == {"quiet": (Code.OK, "Done")}, "ok: name -> (0, Done)"
     assert (_job.save_root / "patch.txt").read_text() == "32 first", "ok: Work got a config and a plain value"
     assert any(_r.getMessage() == "save root made" and _r.levelno == logging.WARNING for _r in caplog.records), \
         "ok: made save_root warned"
     _summary = caplog.records[-1]
-    assert _summary.name == "job.quiet" and _summary.code == OK and _summary.errors == 0, "ok: summary fields"
+    assert _summary.name == "job.quiet" and _summary.code == Code.OK and _summary.errors == 0, "ok: summary fields"
     assert any(_r.getMessage() == "work started" and _r.started for _r in caplog.records), "ok: start time recorded"
 
     # step : an existing save_root - used as is, no warning
     caplog.clear()
-    assert _job.Run(**_model)["quiet"][0] == OK, "again: ok"
+    assert _job.Run(**_model)["quiet"][0] == Code.OK, "again: ok"
     assert not any(_r.getMessage() == "save root made" for _r in caplog.records), "again: no warning"
 
     # step : an error record fails with the failed code - also from a child logger with its own declaration
     _out_dir = str(tmp_path / "out" / "other")
-    assert _Reports_error("err", tmp_path, save_root=_out_dir).Run()["err"][0] == FAILED, "error record: failed code"
+    assert _Reports_error("err", tmp_path, save_root=_out_dir).Run()["err"][0] == Code.FAILED, "error record: failed code"
     Attach("job.err2.loader", Log_Config(output=[Log_Output(format="text", to="loader.log")]), tmp_path)
-    assert _Reports_error("err2", tmp_path, save_root=_out_dir).Run()["err2"][0] == FAILED, \
+    assert _Reports_error("err2", tmp_path, save_root=_out_dir).Run()["err2"][0] == Code.FAILED, \
         "error record: declared child counted"
     Detach("job.err2.loader")
 
     # step : an exception is logged, not raised, and fails
-    assert _Raises("raise", tmp_path, save_root=_out_dir).Run()["raise"][0] == FAILED, "exception: failed code"
+    assert _Raises("raise", tmp_path, save_root=_out_dir).Run()["raise"][0] == Code.FAILED, "exception: failed code"
     assert any(_r.exc_info and _r.levelno == logging.ERROR for _r in caplog.records), "exception: logged with trace"
+
+    # step : codes set by fail and Job_Error - the larger one, its name as the content; cleared on the next run
+    _coded = _Coded("coded", tmp_path, save_root=_out_dir)
+    _code, _content = _coded.Run()["coded"]
+    assert _code == _Own_code.HEAVY and _content == "HEAVY - 2 error records", f"coded: larger code {_code} {_content}"
+    assert _coded.code == _Own_code.HEAVY, "coded: kept on the job"
+    assert _job.Run(**_model)["quiet"] == (Code.OK, "Done") and _job.code == Code.OK, "coded: another job unaffected"
 
     # step : a stop request ends with the stopped code
     _code, _content = _Stops("stop", tmp_path, save_root=_out_dir).Run()["stop"]
-    assert _code == STOPPED and _content == "Stopped", "stop: stopped code"
+    assert _code == Code.STOPPED and _content == "STOPPED", "stop: stopped code"
 
     # step : own declaration - records go to its own file under the workspace log dir, detached after the run
     _logged = {"output": [{"format": "json", "to": "quiet.jsonl"}]}
