@@ -1,11 +1,6 @@
 project_name: ui
 workspace: .
+save_path: out
 meta:
-  quick:
-    config_type: ui_test_job
-    workspace: .
-    save_root: out/quick
-  broken:
-    config_type: ui_test_job
-    workspace: .
-    save_root: out/broken
+  quick: file@./job.yaml
+  broken: file@./job.yaml
