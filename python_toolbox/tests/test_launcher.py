@@ -1,4 +1,5 @@
-"""Launcher - launcher 설정으로 자기 설정과 meta 공간을 만들고, `Run` 때 job 마다 작업 구성 설정, 기능 설정을 지어 자기 프로세스로 띄우고, 결과를 자기 기록에 남김.
+"""Launcher - launcher 설정으로 자기 설정과 meta 공간을 만들고, `Run` 때 job 마다 작업 구성 설정, 기능 설정을 지어 자기 프로세스로 띄우고
+job 인자와 함께 돌려, 결과를 자기 기록에 남김. launcher 를 따라 끝나는 것은 `test_process`.
 
 입력 `tests/resource/launcher/`
 - `launcher.yaml` : `project_name`, `workspace: .`, `log`(`DEBUG`, JSON 출력 `events.jsonl` 하나), `meta.train`(`file@./train.yaml`),
@@ -23,7 +24,7 @@ import pytest
 from support._jobs import Loop_Config, Model_Config
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.job import FAILED, KILLED, STOPPED
+from python_toolbox.run.job import Code
 from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher, Launcher_Config
 from python_toolbox.run.log import LOG_DIR, Detach
 
@@ -96,7 +97,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
     assert type(_launcher.space.Build("train.meta.model", Base_Config)) is Model_Config and \
         type(_launcher.space.Build("train.meta.loop", Base_Config)) is Loop_Config, "run: function configs by config_type"
     assert _results["train"] == (0, "Done"), "run: ok job -> (0, Done)"
-    assert _results["fail"][0] == FAILED, "run: failing job -> failed code"
+    assert _results["fail"][0] == Code.FAILED, "run: failing job -> failed code"
     assert (tmp_path / "out" / "train" / "done.txt").read_text() == "3 64 ", \
         "run: job config by config_type, wrote into its save_root"
 
@@ -116,6 +117,27 @@ def test_launcher_flow(tmp_path, monkeypatch):
         "change: built at run, plain value as is"
     with pytest.raises(KeyError):
         _launcher.Run(["nowhere"])
+
+    # step : job args - named args of the job's Run, checked by its signature before any launch
+    _keyed = _Det_Launcher(_file, ["keyed.config_type=test_job", "keyed.workspace=.", "keyed.save_root=out/keyed"])
+    assert _keyed.Run(["keyed"], {"keyed": {"keys": ["a"], "workers": 1}})["keyed"][0] == 0, "job args: ok"
+    assert (tmp_path / "out" / "keyed" / "a.txt").is_file() and not (tmp_path / "out" / "keyed" / "b.txt").exists(), \
+        "job args: keys reached the job"
+    _count = len(_Events(tmp_path))
+    with pytest.raises(ValueError):
+        _keyed.Run(["keyed"], {"keyed": {"worker": 2}})
+        pytest.fail("job args: not a named arg of Run - would be swallowed as a function config")
+    with pytest.raises(ValueError):
+        _launcher.Run(["train"], {"train": {"keys": ["a"]}})
+        pytest.fail("job args: plain Job.Run takes none")
+    with pytest.raises(KeyError):
+        _keyed.Run(["keyed"], {"train": {}})
+        pytest.fail("job args: for a job not run")
+    _keyed.space.Override(["keyed.meta.workers=2"])
+    with pytest.raises(ValueError):
+        _keyed.Run(["keyed"], {"keyed": {"workers": 2}})
+        pytest.fail("job args: same name as a function config")
+    assert len(_Events(tmp_path)) == _count, "job args: nothing launched on a bad name"
 
     # step : CLI - argv cut into the launcher file, overrides, job names; exit code is the number of not-ok jobs
     assert _Det_Launcher.Main([_file, "train", "train.meta.model.patch=5"]) == 0, "cli: named job ok"
@@ -139,7 +161,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
 
     # step : a job that cannot be built in its process - the reason as the result
     _code, _content = _Det_Launcher(_file, ["train.workspace=nowhere"]).Run(["train"])["train"]
-    assert _code == FAILED and "FileNotFoundError" in _content, "build fail: reason in the result"
+    assert _code == Code.FAILED and "FileNotFoundError" in _content, "build fail: reason in the result"
 
     # step : a job process that ends without a result - its own exit code, or killed by a signal
     _code, _content = _Det_Launcher(
@@ -149,7 +171,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
     _code, _content = _Det_Launcher(
         _file, ["killed.config_type=test_job", "killed.workspace=.", "killed.save_root=out/killed"],
     ).Run(["killed"])["killed"]
-    assert _code == KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
+    assert _code == Code.KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
 
     # step : stop from another thread while Run blocks - the waiting job ends by its own Work with the stop code
     _waiting = _Det_Launcher(_file, ["wait.config_type=test_job", "wait.workspace=.", "wait.save_root=out/wait"])
@@ -162,7 +184,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
     _waiting.Stop()
     _runner.join(timeout=30)
     assert not _runner.is_alive(), "stop: Run returned"
-    assert _out["wait"][0] == STOPPED and set(_out) == {"train", "fail", "wait"}, "stop: waiting job stopped, all results"
+    assert _out["wait"][0] == Code.STOPPED and set(_out) == {"train", "fail", "wait"}, "stop: waiting job stopped, all results"
     _waiting.Stop()  # 도는 job 없음 - 할 일 없음
 
     # step : argv file@ swaps a process config relative to cwd
