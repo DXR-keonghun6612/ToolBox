@@ -9,8 +9,8 @@ job 여덟을 `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름.
 - `killed` : 자기 프로세스에 SIGKILL - 신호로 끊김
 - `wait` : 멈춤 요청이 올 때까지 기다림, `LIMIT` 초 지나면 정상 종료 - 멈추면 멈춤 코드
 - `pid_wait` : `save_root` 의 `pid.txt` 에 자기 pid 를 쓰고 `wait` 처럼 기다림 - 부모를 따라 끝나는지 볼 때
-- `keyed` : 키 반복. `keys()` 는 `a`, `b`, `bad`. 키마다 `save_root/<키>.txt` 에 `<pid> <스레드 상한> <tag>`, `bad` 는 실패.
-  `prepare` 는 `prepared.txt`, `finish` 는 `failed.txt` 에 실패한 키. `init_worker` 는 스레드 상한을 환경 변수 `KEYED_THREADS` 에
+- `keyed` : 키 반복. `Keys()` 는 `a`, `b`, `bad`. 키마다 `save_root/<키>.txt` 에 `<pid> <스레드 상한> <tag>`, `bad` 는 실패.
+  `Prepare` 는 `prepared.txt`, `Finish` 는 `failed.txt` 에 실패한 키. `Init_worker` 는 스레드 상한을 환경 변수 `KEYED_THREADS` 에
 - `keyed_wait` : 키 반복. 키마다 `save_root/<키>.pid` 에 자기 pid 를 쓰고 `LIMIT` 초 잠 - 워커가 부모를 따라 끝나는지 볼 때
 """
 from __future__ import annotations
@@ -94,10 +94,10 @@ class Pid_Wait_Job(Wait_Job):
 
 @JOBS.Register_module("keyed")
 class Keyed_Job(Key_Job):
-    def keys(self, **kw_function_configs: Base_Config) -> list[str]:
+    def Keys(self, **kw_function_configs: Base_Config) -> list[str]:
         return ["a", "b", "bad"]
 
-    def prepare(self, **kw_function_configs: Base_Config) -> None:
+    def Prepare(self, **kw_function_configs: Base_Config) -> None:
         (self.save_root / "prepared.txt").write_text("1")
 
     def Work(self, key: str, **kw_function_configs: Base_Config) -> Done:
@@ -107,11 +107,11 @@ class Keyed_Job(Key_Job):
         (self.save_root / f"{key}.txt").write_text(_text)
         return Done(values={"key": key})
 
-    def finish(self, **kw_function_configs: Base_Config) -> None:
+    def Finish(self, **kw_function_configs: Base_Config) -> None:
         (self.save_root / "failed.txt").write_text(" ".join(self.failed_keys))
 
     @classmethod
-    def init_worker(cls, threads: int) -> None:
+    def Init_worker(cls, threads: int) -> None:
         os.environ["KEYED_THREADS"] = str(threads)
 
 

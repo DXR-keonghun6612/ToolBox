@@ -66,7 +66,7 @@ def test_process_flow(tmp_path):
     _Gone_after_kill(Host_child, tmp_path / "direct", ["child.pid"])
 
     # step : a launcher's job process ends when the launcher process is killed
-    _Gone_after_kill(Host_launcher, tmp_path / "launched", ["out/pid.txt"])
+    _Gone_after_kill(Host_launcher, tmp_path / "launched", ["out/pid_wait/pid.txt"])
 
     # step : key job workers end when the job process is killed
-    _Gone_after_kill(Host_key_job, tmp_path / "keyed", ["out/a.pid", "out/b.pid"])
+    _Gone_after_kill(Host_key_job, tmp_path / "keyed", ["out/keyed_wait/a.pid", "out/keyed_wait/b.pid"])

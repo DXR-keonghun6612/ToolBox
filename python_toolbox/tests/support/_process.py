@@ -2,8 +2,8 @@
 
 셋 모두 test 가 띄우는 가운데 프로세스(host) - test 가 host 를 끊고, 그 아래 자식이 따라 끝나는지 봄.
 - `Host_child` : `Follow_parent` 를 건 자식 하나를 띄우고 기다림. 자식은 `<폴더>/child.pid` 에 자기 pid
-- `Host_launcher` : launcher 로 `pid_wait` 하나를 돌림 - job 은 `<폴더>/out/pid.txt` 에 자기 pid
-- `Host_key_job` : `keyed_wait` 를 키 둘, 워커 둘로 돌림 - 워커는 `<폴더>/out/<키>.pid` 에 자기 pid
+- `Host_launcher` : launcher 로 `pid_wait` 하나를 돌림 - job 은 `<폴더>/out/pid_wait/pid.txt` 에 자기 pid
+- `Host_key_job` : `keyed_wait` 를 키 둘, 워커 둘로 돌림 - 워커는 `<폴더>/out/keyed_wait/<키>.pid` 에 자기 pid
 """
 from __future__ import annotations
 
@@ -35,9 +35,9 @@ def Host_child(folder: str) -> None:
 
 def Host_launcher(folder: str) -> None:
     _meta = {"workspace": folder, "log": None,
-             "meta": {"pid_wait": {"config_type": "test_job", "workspace": folder, "save_root": f"{folder}/out"}}}
+             "meta": {"pid_wait": {"config_type": "test_job", "workspace": folder, "save_root": "out"}}}
     Launcher(meta=_meta).Run(["pid_wait"])
 
 
 def Host_key_job(folder: str) -> None:
-    _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root=f"{folder}/out").Run(keys=["a", "b"], workers=2)
+    _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root="out").Run(keys=["a", "b"], workers=2)

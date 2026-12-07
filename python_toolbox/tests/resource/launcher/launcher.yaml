@@ -10,4 +10,4 @@ meta:
   fail:
     config_type: test_job
     workspace: .
-    save_root: out/fail
+    save_root: out

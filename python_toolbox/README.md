@@ -57,8 +57,9 @@ graph RL
 - 결과 코드는 `IntEnum` - 공용 `Code` 뒤에 실행 방식, 사용처의 enum 을 이어 붙임(첫 값 `max(앞) + 1`). 번호는 선언 차례, 읽는 쪽은 0 인지와 이름
 - 자식 프로세스는 부모가 사라지면 따라 끝남 - 자식이 부모를 감시(`Follow_parent`), 사슬로 아래까지. 죽은 부모는 자식을 못 끊음
 - 기능 설정 묶음의 값은 설정(`config_type` 이 있는 dict)이든 단순한 값이든 됨
-- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`(저장 기본 위치)
-- 읽는 자리 `workspace` 는 없으면 실패, 쓰는 자리 `save_root` 는 없으면 job `Run` 이 만들고 WARNING
+- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace` 와 저장 위치
+- job 저장 위치는 생성자가 정함 - 기본 `<workspace>/<save_root>/<이름>`, 다른 자리가 필요한 job 은 `Locate_save_root` 를 override. 그 아래는 `Work`
+- 읽는 자리 `workspace` 는 없으면 실패, 쓰는 자리(저장 위치)는 없으면 job `Run` 이 만들고 WARNING
 - 기록은 가진 쪽이 듦 - job 기록은 job 의 선언(`config.log`, job `workspace` 아래), Launcher 기록은 띄움과 결과만(launcher `workspace` 아래)
 - job 모듈 import 는 사용처 - 등록(`JOBS`, `CONFIGS`)되려면 launcher 를 짓기 전에
 - 폴더는 묶는 기준이 있을 때만 - `run/` 은 한 번의 실행, `file/` 은 디스패치 하나 뒤의 포맷 처리기
@@ -77,8 +78,8 @@ graph RL
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
 | `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
 | `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
-| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
-| `Key_Job` | 부모 - `Work(키, **기능 설정)` 구현, 필요하면 `keys`, `prepare`, `finish`, `init_worker`. `Run(keys, workers)` | 키마다 같은 일을 하는 job |
+| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `Locate_save_root`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
+| `Key_Job` | 부모 - `Work(키, **기능 설정)` 구현, 필요하면 `Keys`, `Prepare`, `Finish`, `Init_worker`. `Run(keys, workers)` | 키마다 같은 일을 하는 job |
 | `Follow_parent` | 함수 - 자식 프로세스가 시작할 때 부름 | 사용처가 직접 띄우는 `multiprocessing` 자식 |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
 | `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |

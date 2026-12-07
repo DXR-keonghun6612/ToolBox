@@ -4,7 +4,7 @@ job 인자와 함께 돌려, 결과를 자기 기록에 남김. launcher 를 따
 입력 `tests/resource/launcher/`
 - `launcher.yaml` : `project_name`, `workspace: .`, `log`(`DEBUG`, JSON 출력 `events.jsonl` 하나), `meta.train`(`file@./train.yaml`),
   `meta.fail`(`workspace`, `save_root`)
-- `train.yaml` : `workspace`, `save_root: out/train`, 기능 설정 `meta.model`(`file@./model.yaml`), `meta.loop`(`test_loop`, `max_iters`)
+- `train.yaml` : `workspace`, `save_root: out`(저장 위치 `out/train`), 기능 설정 `meta.model`(`file@./model.yaml`), `meta.loop`(`test_loop`, `max_iters`)
 - `model.yaml` : `test_model` - `patch`, `depth`
 - `big.yaml` : 다른 `patch` 의 `test_model` - argv `file@` 로 `train.meta.model` 을 바꿈
 job 클래스와 기능 설정은 `tests/support/_jobs.py` - job 프로세스가 다시 import 함.
@@ -110,16 +110,16 @@ def test_launcher_flow(tmp_path, monkeypatch):
         "record: launched and ended per job"
 
     # step : a meta change after build reaches the next run; a plain value goes to Work as is; names pick the jobs
-    _launcher.space.Override(["train.meta.model.patch=7", "train.meta.tag=plain", "train.save_root=out/train7"])
+    _launcher.space.Override(["train.meta.model.patch=7", "train.meta.tag=plain", "train.save_root=out7"])
     _named = _launcher.Run(["train"])
     assert set(_named) == {"train"} and _named["train"][0] == 0, "names: only the named job"
-    assert (tmp_path / "out" / "train7" / "done.txt").read_text() == "3 7 plain", \
+    assert (tmp_path / "out7" / "train" / "done.txt").read_text() == "3 7 plain", \
         "change: built at run, plain value as is"
     with pytest.raises(KeyError):
         _launcher.Run(["nowhere"])
 
     # step : job args - named args of the job's Run, checked by its signature before any launch
-    _keyed = _Det_Launcher(_file, ["keyed.config_type=test_job", "keyed.workspace=.", "keyed.save_root=out/keyed"])
+    _keyed = _Det_Launcher(_file, ["keyed.config_type=test_job", "keyed.workspace=.", "keyed.save_root=out"])
     assert _keyed.Run(["keyed"], {"keyed": {"keys": ["a"], "workers": 1}})["keyed"][0] == 0, "job args: ok"
     assert (tmp_path / "out" / "keyed" / "a.txt").is_file() and not (tmp_path / "out" / "keyed" / "b.txt").exists(), \
         "job args: keys reached the job"
@@ -165,16 +165,16 @@ def test_launcher_flow(tmp_path, monkeypatch):
 
     # step : a job process that ends without a result - its own exit code, or killed by a signal
     _code, _content = _Det_Launcher(
-        _file, ["crash.config_type=test_job", "crash.workspace=.", "crash.save_root=out/crash"],
+        _file, ["crash.config_type=test_job", "crash.workspace=.", "crash.save_root=out"],
     ).Run(["crash"])["crash"]
     assert _code == 5 and "without a result" in _content, "crash: exit code, no result"
     _code, _content = _Det_Launcher(
-        _file, ["killed.config_type=test_job", "killed.workspace=.", "killed.save_root=out/killed"],
+        _file, ["killed.config_type=test_job", "killed.workspace=.", "killed.save_root=out"],
     ).Run(["killed"])["killed"]
     assert _code == Code.KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
 
     # step : stop from another thread while Run blocks - the waiting job ends by its own Work with the stop code
-    _waiting = _Det_Launcher(_file, ["wait.config_type=test_job", "wait.workspace=.", "wait.save_root=out/wait"])
+    _waiting = _Det_Launcher(_file, ["wait.config_type=test_job", "wait.workspace=.", "wait.save_root=out"])
     _count = len(_Events(tmp_path))
     _out: dict = {}
     _runner = threading.Thread(target=lambda: _out.update(_waiting.Run()))
@@ -189,8 +189,8 @@ def test_launcher_flow(tmp_path, monkeypatch):
 
     # step : argv file@ swaps a process config relative to cwd
     shutil.copy(_RES / "big.yaml", tmp_path / "big.yaml")
-    _swapped = _Det_Launcher(_file, ["train.meta.model=file@./big.yaml", "train.save_root=out/big"])
+    _swapped = _Det_Launcher(_file, ["train.meta.model=file@./big.yaml", "train.save_root=big"])
     assert _swapped.Run(["train"])["train"][0] == 0, "override: job ran with the swapped file"
-    assert (tmp_path / "out" / "big" / "done.txt").read_text() == "3 128 ", "override: swapped file reached the job"
+    assert (tmp_path / "big" / "train" / "done.txt").read_text() == "3 128 ", "override: swapped file reached the job"
 
     Detach(LAUNCHER_LOGGER)

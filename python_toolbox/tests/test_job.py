@@ -1,5 +1,5 @@
-"""Job - 이름, workspace, 작업 구성 칸으로 지어지고, `Run(**기능 설정)` 이 기록을 걸고 `save_root` 를 만든 뒤 Work 를 돌려
-`{이름: (코드, 내용)}` 를 돌려줌. 코드는 `Code`, 이어 붙인 enum 의 코드는 `fail`, `Job_Error` 로 매김.
+"""Job - 이름, workspace, 작업 구성 칸으로 지어지며 저장 위치를 정하고, `Run(**기능 설정)` 이 기록을 걸고 저장 위치를 만든 뒤 Work 를
+돌려 `{이름: (코드, 내용)}` 를 돌려줌. 코드는 `Code`, 이어 붙인 enum 의 코드는 `Fail`, `Job_Error` 로 매김.
 
 입력 파일 없음. workspace 는 케이스마다 빈 폴더(`tmp_path`), 기록은 pytest 의 `caplog` 와 job 이 쓴 파일.
 """
@@ -46,10 +46,10 @@ class _Own_code(IntEnum):
 
 
 class _Coded(Job):
-    """`fail` 로 `LIGHT`, 이어 `HEAVY` 의 `Job_Error` - 큰 코드로 끝남."""
+    """`Fail` 로 `LIGHT`, 이어 `HEAVY` 의 `Job_Error` - 큰 코드로 끝남."""
 
     def Work(self, **kw_function_configs: Any) -> None:
-        self.fail(_Own_code.LIGHT, "light point")
+        self.Fail(_Own_code.LIGHT, "light point")
         raise Job_Error(_Own_code.HEAVY, "heavy point")
 
 
@@ -58,25 +58,35 @@ class _Stops(Job):
         self.stop()
 
 
+class _Elsewhere(Job):
+    """저장 위치를 `<workspace>/shared` 로 - 이름 폴더 없음."""
+
+    def Locate_save_root(self):
+        return self.workspace / "shared"
+
+
 def test_job_flow(tmp_path, caplog):
     caplog.set_level(logging.INFO)
     _model = {"model": _Model_Config()}
 
-    # step : build - workspace must be there, save_root not made yet, function configs are not taken
-    _job = _Quiet("quiet", tmp_path, save_root=str(tmp_path / "out" / "quiet"))
-    assert not _job.save_root.exists(), "build: save_root not made at build"
+    # step : build - workspace must be there, save location <workspace>/<save_root>/<name> not made yet,
+    #        function configs are not taken
+    _job = _Quiet("quiet", tmp_path, save_root="out")
+    assert _job.save_root == tmp_path / "out" / "quiet", "build: save location under the workspace"
+    assert not _job.save_root.exists(), "build: save location not made at build"
+    assert _Quiet("bare", tmp_path).save_root == tmp_path / "bare", "build: empty save_root - right under the workspace"
     with pytest.raises(FileNotFoundError):
-        _Quiet("quiet", tmp_path / "nowhere", save_root=str(tmp_path / "out"))
+        _Quiet("quiet", tmp_path / "nowhere", save_root="out")
         pytest.fail("build: workspace not there")
     with pytest.raises(ValueError):
-        _Quiet("quiet", tmp_path)
-        pytest.fail("build: empty save_root")
-    with pytest.raises(ValueError):
-        _Quiet("quiet", tmp_path, save_root=str(tmp_path / "out"), meta={"model": {}})
+        _Quiet("quiet", tmp_path, save_root="out", meta={"model": {}})
         pytest.fail("build: function configs given to the job")
     with pytest.raises(TypeError):
-        _Quiet("quiet", tmp_path, save_root=str(tmp_path / "out"), epochs=3)
+        _Quiet("quiet", tmp_path, save_root="out", epochs=3)
         pytest.fail("build: unknown field")
+
+    # step : a job that needs another place overrides the location
+    assert _Elsewhere("moved", tmp_path).save_root == tmp_path / "shared", "override: own location"
 
     # step : clean work - result keyed by name, save_root made with a warning, configs and plain values reach Work
     _out = _job.Run(**_model, tag="first")
@@ -94,7 +104,7 @@ def test_job_flow(tmp_path, caplog):
     assert not any(_r.getMessage() == "save root made" for _r in caplog.records), "again: no warning"
 
     # step : an error record fails with the failed code - also from a child logger with its own declaration
-    _out_dir = str(tmp_path / "out" / "other")
+    _out_dir = "out"
     assert _Reports_error("err", tmp_path, save_root=_out_dir).Run()["err"][0] == Code.FAILED, "error record: failed code"
     Attach("job.err2.loader", Log_Config(output=[Log_Output(format="text", to="loader.log")]), tmp_path)
     assert _Reports_error("err2", tmp_path, save_root=_out_dir).Run()["err2"][0] == Code.FAILED, \
@@ -118,7 +128,7 @@ def test_job_flow(tmp_path, caplog):
 
     # step : own declaration - records go to its own file under the workspace log dir, detached after the run
     _logged = {"output": [{"format": "json", "to": "quiet.jsonl"}]}
-    _Quiet("own", tmp_path, save_root=str(tmp_path / "out" / "own"), log=_logged).Run(**_model)
+    _Quiet("own", tmp_path, save_root="out", log=_logged).Run(**_model)
     _lines = [json.loads(_l) for _l in (tmp_path / LOG_DIR / "quiet.jsonl").read_text().splitlines()]
     assert [_l["message"] for _l in _lines] == ["work started", "save root made", "working", "work done"], \
         "own log: every record"
