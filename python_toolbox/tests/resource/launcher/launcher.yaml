@@ -8,5 +8,6 @@ log:
 meta:
   train: file@./train.yaml
   fail:
+    config_type: test_job
     workspace: .
     save_root: out/fail

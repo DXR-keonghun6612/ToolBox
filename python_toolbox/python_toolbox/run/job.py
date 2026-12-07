@@ -41,7 +41,9 @@ Result = tuple[int, str]
 
 @dataclass
 class Job_Config(Unit_Config):
-    """작업 구성 설정 - job 을 짓고 돌리는 값. 작업마다 상속 안 함 - 작업마다의 차이는 job 클래스와 기능 설정.
+    """작업 구성 설정의 부모 - job 을 짓고 돌리는 값. 사용처가 상속해 그 작업의 칸(기본값, 검사)을 더하고 `CONFIGS` 에 등록.
+
+    설정 파일의 `config_type` 이 클래스를 고름 - 같은 job 에 구성이 다른 설정 클래스를 바꿔 끼울 수 있음.
 
     Attributes:
         log: job 기록의 선언. 기본 `Default_log` - `workspace` 의 `LOG_DIR` 에 남음, 기록이 없으면 빈 줄. 끄려면 `null`.
@@ -82,6 +84,8 @@ class Job:
     def __init__(self, name: str, workspace: str | Path, **kwarg: Any) -> None:
         """작업 구성 설정을 짓고 `workspace` 가 있는지, `save_root` 가 비었는지 봄. 기능 설정은 안 받음 - `Run` 에서.
 
+        설정 클래스는 `kwarg` 의 `config_type` 으로 `CONFIGS` 에서 - `Job_Config` 하위. 없으면 `Job_Config`.
+
         Args:
             name: job 이름.
             workspace: job 이 도는 자리.
@@ -89,7 +93,8 @@ class Job:
 
         Raises:
             ValueError: `meta` 를 받음, `save_root` 가 빔.
-            TypeError: 설정 짓기 그대로 - 모르는 칸, 칸 값 타입.
+            KeyError: `config_type` 이 `CONFIGS` 에 없음.
+            TypeError: 설정 짓기 그대로 - `Job_Config` 하위 아님, 모르는 칸, 칸 값 타입.
             FileNotFoundError: `workspace` 폴더 없음.
         """
         if "meta" in kwarg:

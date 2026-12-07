@@ -41,7 +41,8 @@ graph RL
 ```
 
 - 설정의 목표 - 파일, argv 로 meta 를 만들고 참조로 다른 값을 가져와, 필요한 설정 하나를 지음. hydra 와 비슷한 기능
-- 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config`, 작업마다 상속 안 함), 기능 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나 - `${...}` 는 공간 전체에서 풂
+- 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config` 하위), 기능 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나 - `${...}` 는 공간 전체에서 풂
+- 작업 구성 설정 클래스는 사용처가 `Job_Config` 를 상속해 그 작업의 칸(기본값, 검사)을 더함 - 설정 파일의 `config_type` 이 `CONFIGS` 에서 고름. 같은 job 에 구성이 다른 설정을 바꿔 끼움
 - 작업 구성 설정에 `object_type` 없음 - meta 의 작업 이름이 곧 `JOBS` 의 등록 이름
 - Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 기능 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(일, 실패 판단)는 job
 - job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 결과는 `(코드, 내용)`. 기능 설정 남기기와 비교는 사용처 `Work`
@@ -65,6 +66,7 @@ graph RL
 | `Data_Schema` | 부모 - 직렬화 | 저장할 데이터 |
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
 | `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
+| `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
 | `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
 | `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |

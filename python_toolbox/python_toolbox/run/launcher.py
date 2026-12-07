@@ -190,13 +190,16 @@ class Launcher:
         return _results
 
     def _Prepare(self, name: str) -> tuple[type[Job], str, dict[str, Any], dict[str, Any]]:
-        """작업 하나의 `(job 클래스, workspace, 작업 구성 나머지 칸, 기능 설정들)`. 기능 설정은 `<이름>.meta.<기능>` 마다 `_Function`.
+        """작업 하나의 `(job 클래스, workspace, 작업 구성 나머지 칸, 기능 설정들)`.
+
+        작업 구성 설정은 `config_type` 으로 `CONFIGS` 에서 - `Job_Config` 하위. 기능 설정은 `<이름>.meta.<기능>` 마다 `_Function`.
 
         Raises:
-            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름. 기능 설정 짓기 그대로.
-            ValueError, TypeError: 작업 구성 설정, 기능 설정 짓기 그대로.
+            KeyError: meta 에 없는 이름, `JOBS` 에 없는 이름, `CONFIGS` 에 없는 `config_type`. 기능 설정 짓기 그대로.
+            ValueError: `config_type` 이 빔. 작업 구성 설정, 기능 설정 짓기 그대로.
+            TypeError: `Job_Config` 하위 아님. 작업 구성 설정, 기능 설정 짓기 그대로.
         """
-        _config = Job_Config.From_dict(self.space.Get(name), name)
+        _config = self.space.Build(name, Job_Config)
         _functions = {_k: self._Function(f"{name}.meta.{_k}") for _k in _config.meta}
         _kwarg = {_k: _v for _k, _v in Walk(_config, Walk_rule()).items() if _k not in ("workspace", "meta")}
         return JOBS.Get(name, Job), _config.workspace, _kwarg, _functions
