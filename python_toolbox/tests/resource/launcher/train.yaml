@@ -1,7 +1,7 @@
 config_type: test_job
 epochs: 3
 workspace: .
-save_root: out/train
+save_root: out
 meta:
   model: file@./model.yaml
   loop:
