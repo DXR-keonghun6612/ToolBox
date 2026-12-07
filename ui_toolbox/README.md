@@ -73,7 +73,7 @@ graph RL
 | [`page/builder/`](ui_toolbox/page/builder) | config node -> 위젯. 짓는 과정의 역할마다 파일 - 읽기(`_node`), 찾기와 짓기(`_make`), Qt 상자의 adapter(`_qt`), 놓기와 접기(`_place`), 묶음(`_names`), 꾸밈(`_sheet`), 차례(`__init__`) | 상태, 연결, component 하나하나 |
 | [`page/_popup.py`](ui_toolbox/page/_popup.py) | 창 하나 - `modal`, `result`, 크기, 확인 / 취소 줄 | 본문이 무엇인가 |
 | [`page/_progress.py`](ui_toolbox/page/_progress.py) | 진행 막대 · 상태 줄 · 로그 칸 · 멈춤 신호 · 잠금. 받는 것(`begin`, `report`, `line`, `end`)은 어느 스레드에서 와도 GUI 스레드로. 기록 파일 따라 읽기 - JSON 줄마다 로그 칸, launcher 의 `job ended` 수로 진행 | 작업 - 무엇을 돌리는가 |
-| [`page/_main.py`](ui_toolbox/page/_main.py) | root page - config 를 central widget 에, root 묶음, 닫힐 때 멈출 것. `launcher` 멤버, `launch` - 작업 스레드에서 `Run`, 멈춤과 닫기는 `Stop` | 상태, 입력의 뜻, 어느 launcher 인가 |
+| [`page/_main.py`](ui_toolbox/page/_main.py) | root page - config 를 central widget 에, root 묶음, 닫힐 때 멈출 것. `launcher` 멤버, `launch` - 작업 스레드에서 `Run`(job 인자 그대로), 멈춤과 닫기는 `Stop` | 상태, 입력의 뜻, 어느 launcher 인가 |
 | [`page/_style.py`](ui_toolbox/page/_style.py) | 토큰 -> palette · 공통 style 객체 | 어느 위젯이 무엇인가 |
 | [`app.py`](ui_toolbox/app.py) | 앱 수명 - palette, page 띄우기, 루프. 앱 설정 파일 - 없으면 설정 클래스의 기본값으로 짓고 씀 | 무엇을 띄우는가, 설정의 칸 |
 
