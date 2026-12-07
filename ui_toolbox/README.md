@@ -132,6 +132,18 @@ graph RL
 | [`Popup`](ui_toolbox/page/_popup.py) | 골격 - `body` + 확인 / 취소 줄 | `link` 의 배치 class, `Progress_popup` |
 | [`Progress_popup`](ui_toolbox/page/_progress.py) | 받는 자리 - `begin`(기록 파일, 전체 수), `report`, `line`, `end`(어느 스레드에서나), `stop_requested` | `Main.launch` |
 
+소비처 page 의 꼴
+
+- page 는 폴더 하나 - 배치, 상태, 동작, 연결을 한 파일에 넣으면 비대해짐
+- 폴더 안 - config, `__init__.py` 는 늘. `state.py`, `action.py` 는 있을 때만. 방향 `state` <- `action` <- `__init__`
+  - `__init__.py` - `Main` 을 상속, 신호를 action 에 잇기만
+  - `action.py` - `함수(page, state, ...)`. 계산, 작업을 짓고 돌림, 상태를 고침
+  - `state.py` - 작업 정보, 위젯 없음
+- 대상에 넘기는 것은 page - 받은 것(파일 경로 등)을 받는 component 가 쓸 꼴로 바꾸는 것도 page
+- 영역 열기는 Python 한 자리 - `open_requested` 에 이어 채우고 `open()`. config 는 이름 검사만
+- popup 을 다시 열 때 값은 연 쪽이 넣음 - `open` 은 안 비움. 지난 값을 남기는 popup 도 있음
+- 작업은 node 칸 밖 - 입력(고른 행, 경로)이 UI 상태에서 오므로 page 가 launcher 를 짓고 `launcher` 에 넣음. 돌리기, 진행, 멈춤 잇기는 `Main.launch`
+
 ## 워크플로
 
 | 타깃 | 담는 것 | 더 무는 것 |
