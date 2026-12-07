@@ -2,7 +2,7 @@
 
 기능 설정 둘을 `CONFIGS` 에 등록 - `test_model`(`patch`, `depth`), `test_loop`(`max_iters`).
 job 다섯을 `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름.
-- `train` : 기능 설정 `model.patch` 를 자기 `save_root` 의 `done.txt` 에 씀
+- `train` : 기능 설정 `model.patch` 와 단순한 값 `tag`(없으면 빈 글)를 자기 `save_root` 의 `done.txt` 에 씀
 - `fail` : ERROR 기록 하나 - 실패 코드
 - `crash` : 결과 없이 프로세스가 끝남 - 종료 코드 5
 - `killed` : 자기 프로세스에 SIGKILL - 신호로 끊김
@@ -35,7 +35,8 @@ class Loop_Config(Base_Config):
 @JOBS.Register_module("train")
 class Train_Job(Job):
     def Work(self, **kw_function_configs: Base_Config) -> None:
-        (self.save_root / "done.txt").write_text(str(kw_function_configs["model"].patch))
+        _text = f"{kw_function_configs['model'].patch} {kw_function_configs.get('tag', '')}"
+        (self.save_root / "done.txt").write_text(_text)
 
 
 @JOBS.Register_module("fail")

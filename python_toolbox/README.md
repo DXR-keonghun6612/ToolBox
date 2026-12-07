@@ -18,7 +18,7 @@ graph RL
     end
     subgraph run
         log["<b>log.py</b><br/>Log_Config, Attach"]
-        unit["<b>unit.py</b><br/>Unit_Config, Diff, Hash_of"]
+        unit["<b>unit.py</b><br/>Unit_Config, Diff"]
         job["<b>job.py</b><br/>Job + Config, JOBS"]
         launcher["<b>launcher.py</b><br/>Launcher + Config"]
     end
@@ -42,9 +42,12 @@ graph RL
 
 - 설정의 목표 - 파일, argv 로 meta 를 만들고 참조로 다른 값을 가져와, 필요한 설정 하나를 지음. hydra 와 비슷한 기능
 - 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config`, 작업마다 상속 안 함), 기능 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나 - `${...}` 는 공간 전체에서 풂
-- Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 기능 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(기능 설정 남기기와 비교, 일, 실패 판단)는 job
-- job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 정체성은 기능 설정으로만
-- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`(저장 기본 위치). 이번 실행의 저장 경로는 job `Run` 이 만듦(`_Make_save_path`)
+- 작업 구성 설정에 `object_type` 없음 - meta 의 작업 이름이 곧 `JOBS` 의 등록 이름
+- Launcher 는 준비와 띄우기까지 - `Run` 때 작업 구성 설정, 기능 설정을 짓고 `JOBS` 에서 작업 이름으로 job 클래스를 꺼내 띄움. 그 뒤(일, 실패 판단)는 job
+- job 은 `(이름, workspace, **작업 구성 칸)` 으로 지어지고 `Run(**기능 설정)` - 결과는 `(코드, 내용)`. 기능 설정 남기기와 비교는 사용처 `Work`
+- 기능 설정 묶음의 값은 설정(`config_type` 이 있는 dict)이든 단순한 값이든 됨
+- 경로는 가진 쪽이 듦 - launcher 는 자기 `workspace`, job 은 `workspace`, `save_root`(저장 기본 위치)
+- 읽는 자리 `workspace` 는 없으면 실패, 쓰는 자리 `save_root` 는 없으면 job `Run` 이 만들고 WARNING
 - 기록은 가진 쪽이 듦 - job 기록은 job 의 선언(`config.log`, job `workspace` 아래), Launcher 기록은 띄움과 결과만(launcher `workspace` 아래)
 - job 모듈 import 는 사용처 - 등록(`JOBS`, `CONFIGS`)되려면 launcher 를 짓기 전에
 - 폴더는 묶는 기준이 있을 때만 - `run/` 은 한 번의 실행, `file/` 은 디스패치 하나 뒤의 포맷 처리기
@@ -53,6 +56,7 @@ graph RL
 결정
 
 - `Registry` 와 `Config_Space` 를 합치지 않음 - 담는 것(코드 / 데이터), 채워지는 때(import / 실행), 같은 key(실패 / 덮어씀)가 반대
+- 이름 - `config` 가 붙은 이름은 설정 객체(`Base_Config` 하위)에만, 설정 dict 와 그 파일의 경로, 그 폴더는 `meta` 가 붙은 이름(`meta`, `meta_path`, `meta_folder`)
 
 ## 기반
 
@@ -60,8 +64,8 @@ graph RL
 | --- | --- | --- |
 | `Data_Schema` | 부모 - 직렬화 | 저장할 데이터 |
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
-| `Unit_Config` | 부모 - 기록 선언, 정체성. 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
-| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `_Make_save_path`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
+| `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
+| `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`. `JOBS.Register_module(작업 이름)` 으로 등록 | 사용처 job |
 | `Launcher_Config` | 부모 - 자기 칸을 더함 | 사용처 진입점의 설정 |
 | `Launcher` | 부모 - `config` 타입 | 사용처 진입점 |
 | `File_Process` | 부모 - 처리기, `FILE_PROCESS` 에 등록 | 새 파일 포맷 |
