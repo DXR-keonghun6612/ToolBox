@@ -1,7 +1,7 @@
 """table 칸 선언 - 검사, 값 검사, 보일 글자, 정렬 열쇠 흐름.
 
-칸 선언 : dict - `name`, `type`(bool, int, float, str, color), `editable`(없으면 거짓), `open`, `width`(없으면 None),
-`format`(없으면 None).
+칸 선언 : dict - `name`, `type`(bool, int, float, str, color), `editable`(없으면 거짓), `open`,
+`width`(비율 양의 정수 또는 `content`, 없으면 None), `format`(없으면 None).
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ def test_table_column_flow():
         "check: optional keys filled"
     assert _cols[1]["editable"] is False and _cols[1]["open"] is None and _cols[1]["width"] is None, \
         "check: defaults False, None"
+    assert Check_columns([{"name": "n", "type": "int", "width": "content"}])[0]["width"] == "content", \
+        "check: width content"
 
     # 실패 갈래 : 검사 - format 은 int, float, str 칸에 맞는 spec 만, color 는 편집 안 됨
     for _bad in ([{"name": "a"}], [{"name": "a", "type": "str", "size": 3}],
@@ -28,7 +30,8 @@ def test_table_column_flow():
             Check_columns(_bad)
     for _bad in ([{"name": "a", "type": "str", "editable": 1}], [{"name": "a", "type": "str", "open": 3}],
                  [{"name": "a", "type": "str", "width": 0}], [{"name": "a", "type": "str", "width": 1.5}],
-                 [{"name": "a", "type": "str", "width": True}], [{"name": "a", "type": "int", "format": 3}]):
+                 [{"name": "a", "type": "str", "width": True}], [{"name": "a", "type": "str", "width": "wide"}],
+                 [{"name": "a", "type": "int", "format": 3}]):
         with pytest.raises(TypeError):
             Check_columns(_bad)
 

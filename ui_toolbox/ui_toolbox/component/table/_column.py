@@ -1,6 +1,9 @@
 """table 칸 선언 - 검사, 값 검사, 보일 글자, 정렬 자리.
 
-칸 선언은 dict 하나 - `name`, `type`, `editable`, `open`, `width`(폭 비율, 양의 정수), `format`(보일 글자 꼴). yaml 설정이 줌.
+칸 선언은 dict 하나 - `name`, `type`, `editable`, `open`, `width`(폭 비율 양의 정수, 또는 `content`), `format`(보일 글자 꼴).
+yaml 설정이 줌.
+
+- `width: content` 는 내용 맞춤 - 머리글과 보이는 값 중 넓은 쪽. 나머지 폭은 비율 칸이 나눔
 
 - `format` 은 파이썬 format spec(`,` 천 단위, `.1%`, `.4f`) - int, float, str 칸만. 값은 그대로, 보일 글자만
 - `color` 칸의 값은 `(r, g, b)` 0 ~ 1 - 칸 배경으로 그리고 글자는 없음. 편집 안 됨
@@ -10,7 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["TYPES", "Blank", "Check_columns", "Check_value", "Order", "Text"]
+__all__ = ["CONTENT", "TYPES", "Blank", "Check_columns", "Check_names", "Check_value", "Order", "Text"]
+
+#: `width` 의 내용 맞춤 값.
+CONTENT = "content"
 
 #: `type` 이름 -> 값의 파이썬 타입.
 TYPES: dict[str, type] = {"bool": bool, "int": int, "float": float, "str": str, "color": tuple}
@@ -25,6 +31,21 @@ _OPTIONAL: dict[str, Any] = {"editable": False, "open": None, "width": None, "fo
 _FORMATTED = ("int", "float", "str")
 
 
+def Check_names(titles: list[str], names) -> None:
+    """`names` 가 모두 칸 이름인가.
+
+    Args:
+        titles: 칸 이름, 표 차례.
+        names: 볼 칸 이름들.
+
+    Raises:
+        KeyError: 없는 칸 이름일 때.
+    """
+    _lost = sorted(set(names) - set(titles))
+    if _lost:
+        raise KeyError(f"unknown columns {_lost} - have {titles}")
+
+
 def Check_columns(columns: list[dict]) -> list[dict]:
     """칸 선언을 검사하고 빠진 선택 키를 채운 사본.
 
@@ -34,7 +55,7 @@ def Check_columns(columns: list[dict]) -> list[dict]:
     Raises:
         ValueError: 키가 빠지거나 모를 때, `name` 이 겹칠 때, `type` 을 모를 때, `format` 이 그 `type` 에 안 맞을 때,
             `color` 칸이 `editable` 일 때.
-        TypeError: `editable` 이 bool 이 아닐 때, `open` 이 글자가 아닐 때, `width` 가 양의 정수가 아닐 때,
+        TypeError: `editable` 이 bool 이 아닐 때, `open` 이 글자가 아닐 때, `width` 가 양의 정수, `content` 가 아닐 때,
             `format` 이 글자가 아닐 때.
     """
     _out: list[dict] = []
@@ -57,8 +78,8 @@ def Check_columns(columns: list[dict]) -> list[dict]:
         if _full["open"] is not None and not isinstance(_full["open"], str):
             raise TypeError(f"column {_col['name']!r}: open must be a region name - got {_full['open']!r}")
         _w = _full["width"]
-        if _w is not None and (type(_w) is not int or _w <= 0):
-            raise TypeError(f"column {_col['name']!r}: width must be a positive int - got {_w!r}")
+        if _w is not None and _w != CONTENT and (type(_w) is not int or _w <= 0):
+            raise TypeError(f"column {_col['name']!r}: width must be a positive int or {CONTENT!r} - got {_w!r}")
         _Check_format(_full)
         if _full["type"] == "color" and _full["editable"]:
             raise ValueError(f"column {_col['name']!r}: color is not editable")

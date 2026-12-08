@@ -1,4 +1,5 @@
-"""table 보기 - 선택과 open, 여럿 선택, 행 바꾸기, 편집 알림, 머리글 정렬, 거르기 줄, 칸 폭, 칸 숨기기, 메뉴, CSV 파일 흐름.
+"""table 보기 - 선택과 open, 여럿 선택, 행 바꾸기, 편집 알림, 머리글 정렬, 거르기 줄, 칸 폭, 칸 숨기기, 내용 맞춤, 메뉴,
+CSV 파일 흐름.
 
 `open` : table 설정에 붙으면 선택한 행이 바뀔 때 행 dict, 칸에 붙으면 그 칸 더블클릭에 그 칸 값.
 """
@@ -8,10 +9,16 @@ from __future__ import annotations
 from unittest import mock
 
 import pytest
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QApplication, QFileDialog
 
 from ui_toolbox.component.table._export import Column_pick
 from ui_toolbox.component.table._view import Table_view
+
+def _idle() -> None:
+    """미뤄 둔 Qt 일을 다 돌림 - 내용 맞춤 뒤 비율 칸 맞추기."""
+    for _ in range(5):
+        QApplication.processEvents()
+
 
 _COLS = [{"name": "key", "type": "str", "width": 1},
          {"name": "path", "type": "str", "open": "detail", "width": 3},
@@ -81,6 +88,33 @@ def test_table_view_flow(tmp_path):
     _widths = [_v._view.columnWidth(_c) for _c in range(3)]
     assert sum(_widths) == _v._view.viewport().width() and _widths[1] > _widths[0], f"unhide: fit again {_widths}"
     _v.hide()
+
+    # 단계 : 내용 맞춤 - 재는 행은 보이는 차례의 앞 `fit_rows` 개, 걸러진 행은 안 잼, 비율 칸이 나머지
+    _rows = [{"n": 1, "memo": "a"}, {"n": 2, "memo": "b"}, {"n": 123456789012, "memo": "c"}]
+    _cols = [{"name": "n", "type": "int", "width": "content", "format": ","}, {"name": "memo", "type": "str", "width": 1}]
+    _widths = {}
+    for _fit in (2, -1):
+        _c = Table_view(_cols, fit_rows=_fit)
+        _c.set_rows(_rows)
+        _c.resize(600, 300)
+        _c.show()
+        _idle()
+        _widths[_fit] = _c._view.columnWidth(0)
+        assert _widths[_fit] + _c._view.columnWidth(1) == _c._view.viewport().width(), f"content: rest to ratio ({_fit})"
+        if _fit == -1:
+            _c._filter.setText("a")
+            _idle()                                     # 비율 칸은 머리글이 다시 잰 뒤에 맞춤
+            assert _c._view.columnWidth(0) < _widths[-1], "content: filtered row not measured"
+            assert _c._view.columnWidth(0) + _c._view.columnWidth(1) == _c._view.viewport().width(), \
+                "content: refit after filter"
+        _c.hide()
+    assert _widths[2] < _widths[-1], f"content: fit_rows samples the first rows {_widths}"
+
+    # 실패 갈래 : 내용 맞춤 - fit_rows 는 -1 이상 정수
+    with pytest.raises(ValueError):
+        Table_view(_cols, fit_rows=-2)
+    with pytest.raises(TypeError):
+        Table_view(_cols, fit_rows=1.5)
 
     # 실패 갈래 : 칸 숨기기 - 없는 칸, 전부
     with pytest.raises(KeyError):
