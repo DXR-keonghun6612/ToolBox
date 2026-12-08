@@ -42,7 +42,7 @@ class Table_model(QAbstractTableModel):
     """행 dict 목록을 칸 선언대로 비추는 model.
 
     행 dict 는 통째로 듦 - 칸 선언에 없는 키는 안 보일 뿐.
-    `_order` 가 `보이는 자리 -> 원본 자리`. 정렬 · 거르기는 이것만 바꿈.
+    `_order` 가 `보이는 자리 -> 원본 자리`, `_where` 가 그 거꾸로. 정렬 · 거르기는 이 둘만 바꿈(`_set_order`).
     `_sort` 가 `(칸, 내림인가)` 의 사슬. 앞이 우선. 비면 원본 순서.
 
     Attributes:
@@ -62,6 +62,7 @@ class Table_model(QAbstractTableModel):
         self._filter = ""
         self._sort: list[tuple[int, bool]] = []
         self._order: list[int] = []
+        self._where: dict[int, int] = {}
 
     # ── 행 ────────────────────────────────────────────────────────────────────
     def _check(self, row: dict) -> dict:
@@ -87,7 +88,7 @@ class Table_model(QAbstractTableModel):
         _checked = [self._check(_r) for _r in rows]
         self.beginResetModel()
         self._rows = _checked
-        self._order = self._ordered()
+        self._set_order(self._ordered())
         self.endResetModel()
 
     def update_rows(self, changes: dict[int, dict]) -> None:
@@ -119,7 +120,16 @@ class Table_model(QAbstractTableModel):
 
     def shown(self, at: int) -> int:
         """원본 자리 -> 보이는 자리 (안 보이면 `-1`)."""
-        return self._order.index(at) if at in self._order else -1
+        return self._where.get(at, -1)
+
+    def _set_order(self, order: list[int]) -> None:
+        """보이는 순서와 그 거꾸로를 함께 바꿈."""
+        self._order = order
+        self._where = {_at: _r for _r, _at in enumerate(order)}
+
+    def _rank(self, column: int) -> int:
+        """정렬 사슬에서 그 칸의 자리. 없으면 `-1`."""
+        return next((_i for _i, (_c, _) in enumerate(self._sort) if _c == column), -1)
 
     def _value(self, at: int, column: int) -> Any:
         return self._rows[at].get(self._columns[column]["name"])
@@ -131,12 +141,15 @@ class Table_model(QAbstractTableModel):
         _pat = Pattern(self._filter)
         return any(_pat.search(Text(_c, self._rows[at].get(_c["name"]))) for _c in self._columns)
 
-    def _ordered(self) -> list[int]:
+    def _ordered(self, keep: set[int] | None = None) -> list[int]:
         """거르고 정렬한 보이는 순서.
 
         사슬의 뒤 칸부터 안정 정렬 - 앞 칸이 같은 행은 뒤 칸 순서로, 다 같으면 원본 순서.
+
+        Args:
+            keep: 이미 거른 원본 자리 - 주면 다시 안 거름.
         """
-        _order = [_at for _at in range(len(self._rows)) if self._matches(_at)]
+        _order = sorted(keep) if keep is not None else [_at for _at in range(len(self._rows)) if self._matches(_at)]
         for _col, _desc in reversed(self._sort):
             _c = self._columns[_col]
             # 빈 값은 방향과 상관없이 뒤 - 값 있는 것만 뒤집고 빈 것은 차례 그대로 뒤에
@@ -172,9 +185,8 @@ class Table_model(QAbstractTableModel):
         self.layoutAboutToBeChanged.emit()
         _old = self.persistentIndexList()
         _was = [(self.source(_i.row()), _i.column()) for _i in _old]
-        self._order = self._ordered()
-        _now = {_at: _r for _r, _at in enumerate(self._order)}
-        self.changePersistentIndexList(_old, [self.index(_now[_at], _col) for _at, _col in _was])
+        self._set_order(self._ordered(_keep))
+        self.changePersistentIndexList(_old, [self.index(self._where[_at], _col) for _at, _col in _was])
         self.layoutChanged.emit()
 
     def filter(self, text: str) -> None:
@@ -199,12 +211,13 @@ class Table_model(QAbstractTableModel):
             column: 돌릴 칸.
             keep: 다른 칸의 정렬을 두나. 두면 그 칸이 사슬 뒤에 붙음.
         """
-        _was = next((_d for _c, _d in self._sort if _c == column), None)   # None = 없음
+        _rank = self._rank(column)
+        _was = self._sort[_rank][1] if _rank >= 0 else None   # None = 없음
         _next = {None: False, False: True, True: None}[_was]
         _chain = [_x for _x in self._sort if _x[0] != column] if keep else []
         if _next is not None:
             # 이미 사슬에 있던 칸은 그 자리를 지킴. 새 칸은 뒤에
-            _at = next((_i for _i, (_c, _) in enumerate(self._sort) if _c == column), len(_chain))
+            _at = _rank if _rank >= 0 else len(_chain)
             _chain.insert(min(_at, len(_chain)), (column, _next))
         self._set_sort(_chain)
 
@@ -224,7 +237,7 @@ class Table_model(QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole or orientation != Qt.Orientation.Horizontal:
             return None
         _name = self._columns[section]["name"]
-        _rank = next((_i for _i, (_c, _) in enumerate(self._sort) if _c == section), -1)
+        _rank = self._rank(section)
         if _rank < 0:
             return _name
         _arrow = "▼" if self._sort[_rank][1] else "▲"

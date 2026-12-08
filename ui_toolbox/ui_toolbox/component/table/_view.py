@@ -11,15 +11,15 @@
 행 위 오른쪽 클릭이 메뉴 `menu` - 항목은 소비처가 넣고 뺌, 비면 안 뜸. `export_action`(`CSV 내보내기`)도 그 항목 하나.
 CSV 는 선택한 행을, 선택한 것이 없으면 보이는 행 전부. 칸은 보이는 칸. 내보내기 자체는 `_export`.
 
-칸 폭 - 칸 선언의 `width` 비율로 잡고, 표 폭이 바뀌면 지금 비율대로 다시 나눔. 자투리는 마지막 보이는 칸. 사람이 끈 폭도
-비율로 남음. 숨긴 칸(`set_hidden`)은 나눔에서 빠짐.
+칸 폭은 `_header` - 표 폭, 내용 맞춤 칸 폭이 바뀔 때 다시 맞춤. 숨긴 칸(`set_hidden`)은 나눔에서 빠짐. 내용 맞춤이 재는 행은
+model 이 보이는 행(거르기, 정렬 뒤) - 걸러진 행은 안 잼. 몇 행을 잴지는 `fit_rows`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, Qt, Signal
+from PySide6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QModelIndex, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -32,16 +32,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ._export import EXPORT, Export, Write_csv
+from ._column import Check_names
+from ._export import EXPORT, Export, Pick_columns, Write_csv
+from ._header import Fit_columns, Is_content, Shown_columns, Size_columns
 from ._model import Table_model
 
 __all__ = ["Table_view"]
-
-#: 칸 하나의 가장 작은 폭(px) - 맞출 때 칸이 사라지지 않게.
-_MIN_WIDTH = 20
-
-#: 처음 폭(px) - 선언 폭의 평균인 칸의 폭. 표 폭에 맞출 때 비율만 남음.
-_UNIT = 100
 
 
 class Table_view(QWidget):
@@ -61,14 +57,23 @@ class Table_view(QWidget):
     open_requested = Signal(str, object)
     edited         = Signal(int, str, object)
 
-    def __init__(self, columns: list[dict], open: str | None = None, filterable: bool = True,
+    def __init__(self, columns: list[dict], open: str | None = None, filterable: bool = True, fit_rows: int = 1000,
                  parent: QWidget | None = None) -> None:
         """Args:
         columns: 칸 선언. 칸의 `open` 은 더블클릭에 그 칸 값을 냄.
         open: 선택한 행 dict 를 보낼 영역 이름. 비면 안 냄.
         filterable: 거르기 줄을 붙이나.
+        fit_rows: 내용 맞춤 칸이 잴 행 수 - 보이는 차례의 앞에서. `0` 은 화면에 든 행만, `-1` 은 보이는 행 전부.
         parent: 부모 위젯.
+
+        Raises:
+            TypeError: `fit_rows` 가 정수가 아닐 때.
+            ValueError: `fit_rows` 가 `-1` 보다 작을 때.
         """
+        if type(fit_rows) is not int:
+            raise TypeError(f"fit_rows must be int - got {fit_rows!r}")
+        if fit_rows < -1:
+            raise ValueError(f"fit_rows must be -1 or more - got {fit_rows}")
         super().__init__(parent)
         self._open = open
         self._model = Table_model(columns, self)
@@ -83,8 +88,14 @@ class Table_view(QWidget):
         _header.setSectionsClickable(True)              # 정렬은 Qt 가 아니라 model 의 사슬
         _header.sectionClicked.connect(self._on_header)
         _header.setStretchLastSection(False)            # 마지막 칸 폭은 맞추기가 정함
+        _header.setResizeContentsPrecision(fit_rows)
+        self._refit = QTimer(self)
+        self._refit.setSingleShot(True)
+        self._refit.timeout.connect(lambda: Fit_columns(self._view))
+        _header.sectionResized.connect(self._on_section_resized)
         self._view.viewport().installEventFilter(self)
-        self._size_columns()
+        Size_columns(self._view, self._model.columns())
+        Fit_columns(self._view)
 
         self.menu = QMenu(self)
         self.export_action = self.menu.addAction(EXPORT)
@@ -217,48 +228,21 @@ class Table_view(QWidget):
             ValueError: 칸을 다 숨길 때.
         """
         _titles = self._model.titles()
-        _lost = sorted(set(names) - set(_titles))
-        if _lost:
-            raise KeyError(f"unknown columns {_lost} - have {_titles}")
+        Check_names(_titles, names)
         if set(_titles) <= set(names):
             raise ValueError("cannot hide every column")
         for _c, _t in enumerate(_titles):
             self._view.setColumnHidden(_c, _t in names)
-        self._fit_columns()
+        Fit_columns(self._view)
 
-    def _shown_columns(self) -> list[int]:
-        """보이는 칸 자리, 표 차례."""
-        return [_c for _c in range(self._model.columnCount()) if not self._view.isColumnHidden(_c)]
-
-    def _size_columns(self) -> None:
-        """칸 선언의 `width` 를 비율로 모든 칸에 한 번 넣음 - 숨긴 칸도 다시 보일 때 그 비율로. 폭이 없는 칸은 선언된 폭의
-        평균, 아무도 없으면 같은 폭."""
-        _cols = self._model.columns()
-        _given = [_c["width"] for _c in _cols if _c["width"] is not None]
-        _mean = sum(_given) / len(_given) if _given else 1
-        for _at, _c in enumerate(_cols):
-            _weight = _c["width"] if _c["width"] is not None else _mean
-            self._view.setColumnWidth(_at, max(_MIN_WIDTH, round(_weight / _mean * _UNIT)))
-        self._fit_columns()
-
-    def _fit_columns(self) -> None:
-        """보이는 칸 폭의 합이 표 폭이 되게 지금 폭의 비율대로 나눔 - 사람이 끈 폭을 지킴. 자투리는 마지막 보이는 칸."""
-        _shown = self._shown_columns()
-        _total = self._view.viewport().width()
-        _now = [self._view.columnWidth(_c) for _c in _shown]
-        if not _shown or _total <= 0 or sum(_now) <= 0:
-            return
-        _scale = _total / sum(_now)
-        _used = 0
-        for _c, _w in zip(_shown[:-1], _now[:-1]):
-            _w = max(_MIN_WIDTH, round(_w * _scale))
-            self._view.setColumnWidth(_c, _w)
-            _used += _w
-        self._view.setColumnWidth(_shown[-1], max(_MIN_WIDTH, _total - _used))
+    def _on_section_resized(self, column: int, _old: int, _new: int) -> None:
+        """내용 맞춤 칸의 폭이 바뀜(값, 거르기, 정렬) - 비율 칸이 남은 폭을 다시 나눔. 비율 칸의 바뀜은 안 받음 - 되부름 막음."""
+        if Is_content(self._view, column):
+            self._refit.start()   # 머리글이 칸을 다시 재는 도중에 정한 폭은 덮임 - 끝난 뒤에 한 번
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self._view.viewport() and event.type() == QEvent.Type.Resize:
-            self._fit_columns()
+            Fit_columns(self._view)
         return super().eventFilter(watched, event)
 
     # ── 메뉴, CSV ─────────────────────────────────────────────────────────────
@@ -288,13 +272,9 @@ class Table_view(QWidget):
             KeyError: 없는 칸 이름일 때.
             OSError: 못 씀.
         """
-        _titles = self._model.titles()
-        _lost = sorted(set(columns or []) - set(_titles))
-        if _lost:
-            raise KeyError(f"unknown columns {_lost} - have {_titles}")
-        _keep = self._shown_columns() if columns is None else [_c for _c, _t in enumerate(_titles) if _t in columns]
+        _keep = Pick_columns(self._model, columns, Shown_columns(self._view))
         return Write_csv(self._model, path, self.shown_rows() if at is None else at, _keep)
 
     def _on_export(self) -> None:
         """칸 선택 -> 저장 대화상자 -> csv. 행은 거르기 · 정렬이 걸린 그대로, 칸은 보이는 칸."""
-        Export(self, self._model, self._export_rows()[0], self._shown_columns())
+        Export(self, self._model, self._export_rows()[0], Shown_columns(self._view))

@@ -11,9 +11,10 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QMessageBox, QVBoxLayout, QWidget
 
+from ._column import Check_names
 from ._model import Table_model
 
-__all__ = ["EXPORT", "Column_pick", "Export", "Write_csv"]
+__all__ = ["EXPORT", "Column_pick", "Export", "Pick_columns", "Write_csv"]
 
 #: 메뉴 · 대화상자 제목.
 EXPORT = "CSV 내보내기"
@@ -48,6 +49,19 @@ class Column_pick(QDialog):
 
     def _sync(self, *_args) -> None:
         self._ok.setEnabled(bool(self.names()))
+
+
+def Pick_columns(model: Table_model, names: list[str] | None, shown: list[int]) -> list[int]:
+    """쓸 칸 자리 - 이름을 주면 그 칸들을 표 차례로, 안 주면 보이는 칸 `shown`.
+
+    Raises:
+        KeyError: 없는 칸 이름일 때.
+    """
+    if names is None:
+        return shown
+    _titles = model.titles()
+    Check_names(_titles, names)
+    return [_c for _c, _t in enumerate(_titles) if _t in names]
 
 
 def Write_csv(model: Table_model, path: str | Path, at: list[int], columns: list[int]) -> int:
