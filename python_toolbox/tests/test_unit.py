@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 from python_toolbox.config import Config
-from python_toolbox.log import Log_Config
+from python_toolbox.output.log import Log_Config
 from python_toolbox.run.unit import Unit_Config
 
 

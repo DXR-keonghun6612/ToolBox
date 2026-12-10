@@ -4,6 +4,8 @@
 - `Host_child` : `Follow_parent` 를 건 자식 하나를 띄우고 기다림. 자식은 `<폴더>/child.pid` 에 자기 pid
 - `Host_launcher` : launcher 로 `pid_wait` 하나를 돌림 - job 은 `<폴더>/out/pid_wait/pid.txt` 에 자기 pid
 - `Host_key_job` : `keyed_wait` 를 키 둘, 워커 둘로 돌림 - 워커는 `<폴더>/out/keyed_wait/<키>.pid` 에 자기 pid
+
+`Hold_lock` 은 system test 의 자식 - 잠금을 쥐고 `<폴더>/held` 를 쓴 뒤 `<폴더>/release` 가 생길 때까지 쥠.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from support import _jobs  # noqa: F401 - 등록(`JOBS`, `CONFIGS`)
 
 from python_toolbox.run.launcher import Launcher
 from python_toolbox.run.process import START_METHOD, Follow_parent
+from python_toolbox.system import File_Lock
 
 #: host 가 스스로 끝낼 때까지(초) - 끊기지 않으면 끝나서 test 가 실패로 봄.
 LIMIT = 10.0
@@ -40,3 +43,11 @@ def Host_launcher(folder: str) -> None:
 
 def Host_key_job(folder: str) -> None:
     _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root=f"{folder}/out").Run(keys=["a", "b"], workers=2)
+
+
+def Hold_lock(folder: str) -> None:
+    with File_Lock(Path(folder) / "lock"):
+        (Path(folder) / "held").write_text("1")
+        _until = time.monotonic() + LIMIT
+        while not (Path(folder) / "release").exists() and time.monotonic() < _until:
+            time.sleep(0.05)

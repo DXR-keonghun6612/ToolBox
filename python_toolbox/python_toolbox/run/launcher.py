@@ -18,7 +18,7 @@ from typing import Any, cast, get_type_hints
 
 from ..config import Config, Config_Space
 from ..constant import Code
-from ..log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
+from ..output.log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
 from .job import JOBS, Job, Job_Config, Result, Run_Code
 from .process import START_METHOD, Follow_parent
 from .unit import Unit_Config

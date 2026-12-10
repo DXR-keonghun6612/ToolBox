@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "pyyaml",
-    "python-dateutil",
+    "tqdm",
 ]
 
 [project.optional-dependencies]

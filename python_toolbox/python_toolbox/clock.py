@@ -1,138 +1,57 @@
-"""시각 값 - 지금 시각, 지난 시간, 글과 시각 사이 변환, 상대 기간. 다른 모듈을 모름."""
-
+"""시각 값 - 지금 시각, 지난 시간, 글과 시각 사이 변환. 다른 모듈을 모름."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from datetime import datetime, date, time, timezone
-from dateutil.relativedelta import relativedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 
-class Time_Utils():
-    """Date and time helpers."""
-    @staticmethod
-    def Stamp(set_timezone: timezone | None = None):
-        """Returns the current time.
+class Time_Utils:
+    """시각 도우미."""
+
+    @classmethod
+    def Stamp(cls, set_timezone: timezone | None = None) -> datetime:
+        """지금 시각.
 
         Args:
-            set_timezone: Optional timezone for ``datetime.now``.
-
-        Returns:
-            The current ``datetime``.
+            set_timezone: 시간대. 없으면 이 기계의 지역 시각, 시간대 정보 없음.
         """
         return datetime.now(set_timezone)
 
-    @staticmethod
-    def Get_term(
-        standard_time: datetime, set_timezone: timezone | None = None
-    ):
-        """Returns elapsed time from a reference timestamp.
+    @classmethod
+    def Get_term(cls, standard_time: datetime, set_timezone: timezone | None = None) -> timedelta:
+        """`standard_time` 부터 지금까지 지난 시간.
 
         Args:
-            standard_time: Reference datetime.
-            set_timezone: Optional timezone applied to the current timestamp.
-
-        Returns:
-            A ``timedelta`` between now and ``standard_time``.
+            standard_time: 기준 시각.
+            set_timezone: 지금 시각의 시간대 - `standard_time` 과 같은 꼴이어야 뺄 수 있음.
         """
-        return Time_Utils.Stamp(set_timezone) - standard_time
+        return cls.Stamp(set_timezone) - standard_time
 
-    @staticmethod
-    def Make_text_from(
-        src: datetime | date | time | None = None, d_fmt: str | None = None
-    ):
-        """Formats a date/time object as text.
+    @classmethod
+    def Make_text_from(cls, src: datetime | date | time | None = None, d_fmt: str | None = None) -> str:
+        """시각을 글로.
 
         Args:
-            src: Source object. If omitted, the current time is used.
-            d_fmt: Optional ``strftime`` format. If omitted, ISO format is used.
-
-        Returns:
-            A formatted date/time string.
+            src: 시각. 없으면 지금.
+            d_fmt: `strftime` 형식. 없으면 ISO.
         """
-        _time = Time_Utils.Stamp() if src is None else src
-        if d_fmt is None:
-            return _time.isoformat()
-        return _time.strftime(d_fmt)
+        _time = cls.Stamp() if src is None else src
+        return _time.isoformat() if d_fmt is None else _time.strftime(d_fmt)
 
-    @staticmethod
+    @classmethod
     def Make_time_from(
-        src: str, d_fmt: str | None = None,
-        use_microsec: bool = False,
-        use_timezone: bool = False
-    ):
-        """Parses text into a ``datetime``.
+        cls, src: str, d_fmt: str | None = None, use_microsec: bool = False, use_timezone: bool = False
+    ) -> datetime:
+        """글을 시각으로.
 
         Args:
-            src: Input string to parse.
-            d_fmt: Optional explicit ``strptime`` format.
-            use_microsec: Whether to expect microseconds in the default ISO
-                format.
-            use_timezone: Whether to expect timezone info in the default ISO
-                format.
-
-        Returns:
-            A parsed ``datetime`` instance.
+            src: 글.
+            d_fmt: `strptime` 형식. 없으면 ISO(`%Y-%m-%dT%H:%M:%S`).
+            use_microsec: ISO 형식에 마이크로초가 있음.
+            use_timezone: ISO 형식에 시간대가 있음.
 
         Raises:
-            ValueError: If parsing fails.
+            ValueError: 형식과 맞지 않음.
         """
-        if d_fmt is not None:
-            _date_format = d_fmt
-        else:  # iso
-            _date_format = "%Y-%m-%dT%H:%M:%S"
-            _date_format += ".%f" if use_microsec else ""
-            _date_format += "%z" if use_timezone else ""
-
-        _datetime = datetime.strptime(src, _date_format)
-        return _datetime
-
-    @dataclass
-    class Relative():
-        """Serializable wrapper for ``dateutil.relativedelta``.
-
-        Attributes:
-            years: Relative year offset.
-            months: Relative month offset.
-            weeks: Relative week offset.
-            days: Relative day offset.
-            hours: Relative hour offset.
-            minutes: Relative minute offset.
-            seconds: Relative second offset.
-            microseconds: Relative microsecond offset.
-        """
-        years: int = 0
-        months: int = 0
-        weeks: int = 0
-        days: int = 0
-        hours: int = 0
-        minutes: int = 0
-        seconds: int = 0
-        microseconds: int = 0
-
-        @classmethod
-        def from_delta(cls, delta: relativedelta) -> Time_Utils.Relative:
-            """Builds a ``Relative`` instance from a ``relativedelta``."""
-            return cls(
-                years=delta.years,
-                months=delta.months,
-                weeks=delta.weeks,
-                days=delta.days,
-                hours=delta.hours,
-                minutes=delta.minutes,
-                seconds=delta.seconds,
-                microseconds=delta.microseconds
-            )
-
-        def to_delta(self) -> relativedelta:
-            """Converts the wrapper back to a ``relativedelta``."""
-            return relativedelta(
-                years=self.years,
-                months=self.months,
-                weeks=self.weeks,
-                days=self.days,
-                hours=self.hours,
-                minutes=self.minutes,
-                seconds=self.seconds,
-                microseconds=self.microseconds
-            )
+        if d_fmt is None:
+            d_fmt = "%Y-%m-%dT%H:%M:%S" + (".%f" if use_microsec else "") + ("%z" if use_timezone else "")
+        return datetime.strptime(src, d_fmt)

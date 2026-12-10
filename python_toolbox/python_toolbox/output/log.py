@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from .config import Config
+from ..config import Config
 
 #: text 형식 한 줄.
 TEXT_FORMAT = "%(asctime)s %(levelname)s %(name)s - %(message)s"

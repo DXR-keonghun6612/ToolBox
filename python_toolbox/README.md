@@ -4,7 +4,7 @@
 
 ## 구조
 
-계층 다섯 - `constant` <- `schema`, `file`, `registry`, `system`, `output`, `clock` <- `config` <- `log` <- `run/`. 같은 계층은 서로 모름.
+계층 다섯 - `constant` <- `schema`, `file`, `registry`, `system`, `clock`, `output/text` <- `config` <- `output/log` <- `run/`. 같은 계층은 서로 모름.
 화살표는 직접 import - 다른 화살표로 닿는 참조는 뺌.
 
 ```mermaid
@@ -13,10 +13,12 @@ graph RL
         constant["<b>constant.py</b><br/>Code"]
         schema["<b>schema.py</b><br/>Data_Schema"]
         registry["<b>registry.py</b><br/>Registry"]
-        system["<b>system.py</b><br/>PYTHON_VERSION, Operating_System"]
-        output["<b>output.py</b><br/>String"]
+        system["<b>system.py</b><br/>PYTHON_VERSION, Operating_System, File_Lock"]
         clock["<b>clock.py</b><br/>Time_Utils"]
         config["<b>config.py</b><br/>Config, CONFIGS, Config_Space"]
+    end
+    subgraph output [output/]
+        text["<b>text.py</b><br/>Str_adjust, Progress_bar"]
         log["<b>log.py</b><br/>Log_Config, Attach"]
     end
     subgraph file_pkg [file/]
@@ -45,6 +47,7 @@ graph RL
 - 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config` 하위), 기능 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나
 - 작업 이름 하나가 meta 의 맨 위 key 이자 `JOBS` 의 등록 이름 - 작업 구성 설정에 `object_type` 없음
 - 이름 - `config` 는 설정 객체(`Config` 하위)에만, 설정 dict 와 그 파일 경로, 폴더는 `meta`(`meta`, `meta_path`, `meta_folder`)
+- `output/` 은 밖으로 내보내는 것 - 기록 선언(`log`), 터미널 글(`text`)
 - `__init__.py` 는 다시 내보낼 것이 있는 `file/` 에만 - 나머지는 namespace package, 모듈까지 적어 import
 
 ## 기반
@@ -67,5 +70,5 @@ graph RL
 
 | 대상 | 목적 | 추가 의존 |
 | --- | --- | --- |
-| `pip install -e .` | 패키지 설치 | `pyyaml`, `python-dateutil` |
+| `pip install -e .` | 패키지 설치 | `pyyaml`, `tqdm` |
 | `pytest` | `tests/` 흐름 테스트. job 클래스, 프로세스 대상은 `tests/support/` - spawn 자식이 다시 import | `dev` extra |

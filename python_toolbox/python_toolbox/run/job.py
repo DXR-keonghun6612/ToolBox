@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from ..constant import Code
-from ..log import LOG_DIR, Attach, Begin_run, Default_log, Detach, Log_Config
+from ..output.log import LOG_DIR, Attach, Begin_run, Default_log, Detach, Log_Config
 from ..registry import Registry
 from .unit import Unit_Config
 

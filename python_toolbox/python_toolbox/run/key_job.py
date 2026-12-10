@@ -16,7 +16,7 @@ from enum import IntEnum, auto
 from pathlib import Path
 from typing import Any
 
-from ..log import Attach
+from ..output.log import Attach
 from .job import Job, Result, Run_Code
 from .process import START_METHOD, Follow_parent
 

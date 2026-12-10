@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from ..config import Config
-from ..log import Log_Config
+from ..output.log import Log_Config
 
 
 @dataclass

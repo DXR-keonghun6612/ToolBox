@@ -28,7 +28,7 @@ from python_toolbox.config import Config
 from python_toolbox.constant import Code
 from python_toolbox.run.job import Run_Code
 from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher, Launcher_Config
-from python_toolbox.log import LOG_DIR, Detach
+from python_toolbox.output.log import LOG_DIR, Detach
 
 _RES = Path(__file__).parent / "resource" / "launcher"
 
