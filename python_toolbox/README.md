@@ -11,7 +11,7 @@
 graph RL
     subgraph python_toolbox
         constant["<b>constant.py</b><br/>Code"]
-        schema["<b>schema.py</b><br/>Data_Schema, Walk"]
+        schema["<b>schema.py</b><br/>Data_Schema"]
         registry["<b>registry.py</b><br/>Registry"]
         system["<b>system.py</b><br/>문자열, OS, 시각"]
         config["<b>config.py</b><br/>Base_Config, CONFIGS, Config_Space"]
@@ -22,7 +22,7 @@ graph RL
     end
     subgraph run [run/]
         process["<b>process.py</b><br/>Follow_parent"]
-        unit["<b>unit.py</b><br/>Unit_Config, Diff"]
+        unit["<b>unit.py</b><br/>Unit_Config"]
         job["<b>job.py</b><br/>Job, Job_Config, JOBS, Run_Code"]
         key_job["<b>key_job.py</b><br/>Key_Job, Done"]
         launcher["<b>launcher.py</b><br/>Launcher, Launcher_Config"]
@@ -49,9 +49,10 @@ graph RL
 
 | 무엇 | 종류 | 쓰는 곳 |
 | --- | --- | --- |
-| `Data_Schema` | 부모 - 직렬화 | 저장할 데이터 |
+| `Data_Schema` | 부모 - 칸 타입, dict <-> 객체(`Serialize`, `From_dict`, `Replace`), 검사(`Check`), 정체성(`Identity`, `Hash`, `Field_hashes`, `Diff`). 뺄 칸은 `__exclude_identity__` | 저장할 데이터, 설정 |
+| `Data_Schema` 하위 값 타입 | JSON 밖 값(배열 등)을 감쌈 - override `Digest`, `Save`, `Load`, `SUFFIX` | 사용처의 큰 값 |
 | `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
-| `Unit_Config` | 부모 - 기록 선언, 정체성(`Hash`, `Diff`). 뺄 칸은 `__exclude_identity__` 에 더함 | 기능 설정 노드 |
+| `Unit_Config` | 부모 - 기록 선언(`log`) | 기능 설정 노드 |
 | `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
 | `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `Locate_workspace`, `Locate_save_root`, `LOG_DIR`, `CACHE_DIR`. `JOBS.Register_module(작업 이름)` 으로 등록 - launcher 를 짓기 전에 import | 사용처 job |
 | `Key_Job` | 부모 - `Work(키, **기능 설정)` 구현, 필요하면 `Keys`, `Prepare`, `Finish`, `Init_worker`. `Run(keys, workers)` | 키마다 같은 일을 하는 job |

@@ -9,11 +9,9 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, fields
-from functools import cache
+from dataclasses import dataclass
 from pathlib import Path
-from types import UnionType
-from typing import Any, ClassVar, TypeVar, Union, get_args, get_origin, get_type_hints
+from typing import Any, ClassVar, TypeVar
 
 import yaml
 
@@ -22,8 +20,6 @@ from .file import Read_from
 from .registry import Registry
 from .schema import Data_Schema
 
-#: 기본 타입 검사 - 칸 타입 -> 받는 값 타입.
-_ACCEPT: dict[type, tuple[type, ...]] = {int: (int,), float: (int, float), str: (str,), bool: (bool,)}
 #: 값 안의 `${경로}` 하나.
 _REF = re.compile(r"\$\{([^${}]+)\}")
 #: 값 자리에서 파일 내용으로 펼치는 접두어.
@@ -34,15 +30,14 @@ CONFIG_PREFIX = "config@"
 
 @dataclass
 class Base_Config(Data_Schema):
-    """설정의 부모. 생성 때 칸의 기본 타입을 검사 - 하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
+    """설정의 부모. 생성 때 `Check` 로 칸 타입을 검사 - 하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
 
     Attributes:
         config_type: `CONFIGS` 에서 이 노드의 클래스를 고르는 key.
         object_type: 설정과 함께 저장하는 객체 종류 이름.
 
     Raises:
-        TypeError: `None` 을 안 받는 칸에 `None`. 단순 타입(`int`, `float`, `str`, `bool`, 그 `| None`) 칸의 값 타입이 다름.
-            `float` 칸은 `int` 도, `int` 칸은 `bool` 도 받음.
+        TypeError: `Check` 와 같음.
     """
 
     config_type: str = ""
@@ -50,79 +45,19 @@ class Base_Config(Data_Schema):
     __exclude_extract__: ClassVar[set[str]] = {"config_type", "object_type"}
 
     def __post_init__(self) -> None:
-        for _name, (_type, _optional) in self.Fields().items():
-            _value = getattr(self, _name)
-            if _value is None:
-                if not _optional:
-                    raise TypeError(f"{_name}: got None, field is not optional")
-                continue
-            if _type in _ACCEPT and not isinstance(_value, _ACCEPT[_type]):
-                raise TypeError(f"{_name}: expected {_type.__name__}, got {type(_value).__name__}")
-
-    @classmethod
-    @cache
-    def Fields(cls) -> dict[str, tuple[Any, bool]]:
-        """칸 -> `(실제 타입, None 허용)`. `X | None` 은 `X` 로 벗김, 갈래가 둘 이상이면 annotation 그대로. `Any` 는 None 허용.
-
-        칸 annotation 만 벗김 - list 원소의 `None` 은 자리 값이라 그대로. cache key 는 클래스.
-        """
-        _hints = get_type_hints(cls)
-        _out: dict[str, tuple[Any, bool]] = {}
-        for _f in fields(cls):
-            _hint = _hints[_f.name]
-            if get_origin(_hint) in (Union, UnionType):
-                _args = [_a for _a in get_args(_hint) if _a is not type(None)]
-                _optional = len(_args) < len(get_args(_hint))
-                _out[_f.name] = (_args[0] if len(_args) == 1 else _hint, _optional)
-            else:
-                _out[_f.name] = (_hint, _hint is Any)
-        return _out
+        self.Check()
 
     @classmethod
     def From_dict(cls: type[C_Type], data: Any, at: str = "") -> C_Type:
-        """dict 하나로 지음 - 칸 타입(`X`, `list[X]`, `dict[str, X]`)을 따라 안쪽 설정까지. 설정 아닌 칸은 값 그대로.
-
-        `config_type` 이 있으면 `CONFIGS` 에서 고름 - `cls` 의 하위여야 함. 없으면 `cls`.
-
-        Args:
-            data: 지을 노드.
-            at: 오류 메시지의 경로.
+        """`Data_Schema.From_dict` - 클래스는 `config_type` 이 있으면 `CONFIGS` 에서 고름(`cls` 의 하위여야 함), 없으면 `cls`.
 
         Raises:
             KeyError: `config_type` 이 `CONFIGS` 에 없음.
-            TypeError: dict 아님, 고른 클래스가 `cls` 의 하위 아님, 모르는 칸, 칸 값 타입이 다름.
+            TypeError: 고른 클래스가 `cls` 의 하위 아님. 그 밖은 `Data_Schema.From_dict` 와 같음.
         """
-        _where = at or "<root>"
-        if not isinstance(data, dict):
-            raise TypeError(f"{_where}: expected a mapping for {cls.__name__}, got {type(data).__name__}")
-        _key = data.get("config_type")
+        _key = data.get("config_type") if isinstance(data, dict) else None
         _cls = CONFIGS.Get(_key, cls) if _key else cls
-        _fields = _cls.Fields()
-        _kwargs = {
-            _n: Base_Config._Value(_fields[_n][0] if _n in _fields else None, _v, f"{at}.{_n}" if at else _n)
-            for _n, _v in data.items()
-        }
-        try:
-            return _cls(**_kwargs)
-        except TypeError as _e:
-            raise TypeError(f"{_where}: {_e}") from _e
-
-    @staticmethod
-    def _Value(hint: Any, value: Any, at: str) -> Any:
-        """칸 값 하나를 칸 타입에 맞춰 지음 - 설정 칸은 `From_dict`, list, dict 는 원소마다."""
-        if value is None:
-            return None
-        _origin = get_origin(hint)
-        if _origin in (list, dict) and isinstance(value, _origin):
-            _item = get_args(hint)[-1] if get_args(hint) else None
-            if not (isinstance(_item, type) and issubclass(_item, Base_Config)):
-                return value
-            if isinstance(value, list):
-                return [Base_Config._Value(_item, _v, f"{at}[{_i}]") for _i, _v in enumerate(value)]
-            return {_k: Base_Config._Value(_item, _v, f"{at}.{_k}") for _k, _v in value.items()}
-        if isinstance(hint, type) and issubclass(hint, Base_Config):
-            return hint.From_dict(value, at)
-        return value
+        return super(Base_Config, _cls).From_dict(data, at)
 
 
 C_Type = TypeVar("C_Type", bound=Base_Config)

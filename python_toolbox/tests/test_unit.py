@@ -9,8 +9,7 @@ from typing import ClassVar
 
 from python_toolbox.config import Base_Config
 from python_toolbox.log import Log_Config
-from python_toolbox.run.unit import IDENTITY, Diff, Unit_Config
-from python_toolbox.schema import Walk, Walk_rule
+from python_toolbox.run.unit import Unit_Config
 
 
 @dataclass
@@ -37,7 +36,7 @@ def test_unit_flow():
     _base = _Train(object_type="train", model=_Model(object_type="resnet"))
 
     # step : identity (what Hash measures) - each node drops only its own excluded fields, type fields stay
-    _id = Walk(_base, IDENTITY)
+    _id = _base.Identity()
     assert {"log", "workers"}.isdisjoint(_id), "identity: frame and declared run values out at the root"
     assert _id["object_type"] == "train" and "config_type" in _id, "identity: type fields kept"
     assert "log" not in _id["model"] and _id["model"]["object_type"] == "resnet", "identity: nested unit by its own rule"
@@ -52,11 +51,11 @@ def test_unit_flow():
         "hash: own field counts"
 
     # step : diff against a saved config (field names, as a job leaves it) - only saved keys, excluded ones skipped
-    _saved = Walk(_base, Walk_rule())
-    assert Diff(_saved, _same) == [], "diff: excluded fields differ, nothing reported"
+    _saved = _base.Serialize()
+    assert _same.Diff(_saved) == [], "diff: excluded fields differ, nothing reported"
     _saved["model"]["depth"] = 50
     _saved["model"]["head"]["width"] = 4
     _saved["gone"] = 1
-    assert Diff(_saved, _base) == ["gone", "model.depth", "model.head.width"], "diff: every differing path"
+    assert _base.Diff(_saved) == ["gone", "model.depth", "model.head.width"], "diff: every differing path"
     del _saved["epochs"]
-    assert "epochs" not in Diff(_saved, _base), "diff: a field missing from the saved config is not compared"
+    assert "epochs" not in _base.Diff(_saved), "diff: a field missing from the saved config is not compared"

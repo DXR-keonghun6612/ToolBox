@@ -16,7 +16,6 @@ from typing import Any, ClassVar
 from ..constant import Code
 from ..log import LOG_DIR, Attach, Begin_run, Default_log, Detach, Log_Config
 from ..registry import Registry
-from ..schema import Walk, Walk_rule
 from .unit import Unit_Config
 
 #: job 자리 아래 cache 폴더 이름 - 그 job 만 씀.
@@ -71,7 +70,7 @@ class Job_Config(Unit_Config):
 
     def Job_kwarg(self) -> dict[str, Any]:
         """job 생성자의 `**kwarg` - `workspace`, `meta` 를 뺀 칸. 다른 프로세스에서 같은 job 을 다시 지을 때."""
-        return {_k: _v for _k, _v in Walk(self, Walk_rule()).items() if _k not in ("workspace", "meta")}
+        return {_k: _v for _k, _v in self.Serialize().items() if _k not in ("workspace", "meta")}
 
 
 class _Error_counter(logging.Handler):
@@ -149,7 +148,7 @@ class Job:
     def Work(self, *arg: Any, **kwarg: Any) -> Any:
         """일. 사용처가 구현. 결과는 `save_root` 아래 - 자리는 여기서 정함. 긴 일은 `stopped` 를 보고 일찍 끝냄.
 
-        기능 설정을 남기거나 남은 것과 비교하는 것도 여기 - 무엇을 비교할지는 사용처가 정함(`unit.Diff`).
+        기능 설정을 남기거나 남은 것과 비교하는 것도 여기 - 무엇을 비교할지는 사용처가 정함(`Diff`).
         인자를 열어 둠 - 사용처가 필요한 기능 설정을 이름 있는 인자로 드러내 override 해도 시그니처 경고가 없게.
         `Run` 은 기능 설정을 이름 -> 값으로만 넘김.
 
