@@ -7,13 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-from python_toolbox.config import Base_Config
+from python_toolbox.config import Config
 from python_toolbox.log import Log_Config
 from python_toolbox.run.unit import Unit_Config
 
 
 @dataclass
-class _Head(Base_Config):
+class _Head(Config):
     width: int = 8
 
 

@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from .config import Base_Config
+from .config import Config
 
 #: text 형식 한 줄.
 TEXT_FORMAT = "%(asctime)s %(levelname)s %(name)s - %(message)s"
@@ -71,7 +71,7 @@ STREAMS: dict[str, Callable[[], TextIO]] = {
 
 
 @dataclass
-class Log_Output(Base_Config):
+class Log_Output(Config):
     """출력 하나.
 
     Attributes:
@@ -84,7 +84,7 @@ class Log_Output(Base_Config):
 
 
 @dataclass
-class Log_Config(Base_Config):
+class Log_Config(Config):
     """logger 하나의 선언 - 수준과 출력 목록.
 
     Attributes:

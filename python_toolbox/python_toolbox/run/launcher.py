@@ -16,7 +16,7 @@ from multiprocessing.connection import Connection, wait
 from pathlib import Path
 from typing import Any, cast, get_type_hints
 
-from ..config import Base_Config, Config_Space
+from ..config import Config, Config_Space
 from ..constant import Code
 from ..log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
 from .job import JOBS, Job, Job_Config, Result, Run_Code
@@ -233,7 +233,7 @@ class Launcher:
         """
         _value = self.space.Get(at)
         if isinstance(_value, dict) and _value.get("config_type"):
-            return self.space.Build(at, Base_Config)
+            return self.space.Build(at, Config)
         return _value
 
     def Stop(self) -> None:

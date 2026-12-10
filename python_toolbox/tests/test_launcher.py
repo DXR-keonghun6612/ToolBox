@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from support._jobs import Loop_Config, Model_Config
 
-from python_toolbox.config import Base_Config
+from python_toolbox.config import Config
 from python_toolbox.constant import Code
 from python_toolbox.run.job import Run_Code
 from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher, Launcher_Config
@@ -96,8 +96,8 @@ def test_launcher_flow(tmp_path, monkeypatch):
 
     # step : run - each job in its own process, results by name, function configs by config_type, output in save_root
     _results = _launcher.Run()
-    assert type(_launcher.space.Build("train.meta.model", Base_Config)) is Model_Config and \
-        type(_launcher.space.Build("train.meta.loop", Base_Config)) is Loop_Config, "run: function configs by config_type"
+    assert type(_launcher.space.Build("train.meta.model", Config)) is Model_Config and \
+        type(_launcher.space.Build("train.meta.loop", Config)) is Loop_Config, "run: function configs by config_type"
     assert _results["train"] == (0, "Done"), "run: ok job -> (0, Done)"
     assert _results["fail"][0] == Code.FAILED, "run: failing job -> failed code"
     assert (tmp_path / "out" / "train" / "done.txt").read_text() == "3 64 ", \

@@ -21,7 +21,7 @@ import signal
 import time
 from dataclasses import dataclass
 
-from python_toolbox.config import CONFIGS, Base_Config
+from python_toolbox.config import CONFIGS, Config
 from python_toolbox.run.job import JOBS, Job, Job_Config
 from python_toolbox.run.key_job import Done, Key_Job
 
@@ -39,39 +39,39 @@ class Test_Job_Config(Job_Config):
 
 @CONFIGS.Register_module("test_model")
 @dataclass
-class Model_Config(Base_Config):
+class Model_Config(Config):
     patch: int = 0
     depth: int = 0
 
 
 @CONFIGS.Register_module("test_loop")
 @dataclass
-class Loop_Config(Base_Config):
+class Loop_Config(Config):
     max_iters: int = 0
 
 
 @JOBS.Register_module("train")
 class Train_Job(Job):
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         _text = f"{self.config.epochs} {kw_function_configs['model'].patch} {kw_function_configs.get('tag', '')}"
         (self.save_root / "done.txt").write_text(_text)
 
 
 @JOBS.Register_module("fail")
 class Fail_Job(Job):
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         self.log.error("broken")
 
 
 @JOBS.Register_module("crash")
 class Crash_Job(Job):
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         os._exit(5)
 
 
 @JOBS.Register_module("killed")
 class Killed_Job(Job):
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         os.kill(os.getpid(), signal.SIGKILL)
 
 
@@ -80,7 +80,7 @@ class Wait_Job(Job):
     #: 멈춤 요청이 안 오면 스스로 끝낼 때까지(초) - 정상 종료로 끝나 test 가 실패로 봄.
     LIMIT = 10.0
 
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         _until = time.monotonic() + self.LIMIT
         while not self.stopped and time.monotonic() < _until:
             time.sleep(0.05)
@@ -95,27 +95,27 @@ class Unbuilt_Job(Job):
 
 @JOBS.Register_module("pid_wait")
 class Pid_Wait_Job(Wait_Job):
-    def Work(self, **kw_function_configs: Base_Config) -> None:
+    def Work(self, **kw_function_configs: Config) -> None:
         (self.save_root / "pid.txt").write_text(str(os.getpid()))
         super().Work(**kw_function_configs)
 
 
 @JOBS.Register_module("keyed")
 class Keyed_Job(Key_Job):
-    def Keys(self, **kw_function_configs: Base_Config) -> list[str]:
+    def Keys(self, **kw_function_configs: Config) -> list[str]:
         return ["a", "b", "bad"]
 
-    def Prepare(self, **kw_function_configs: Base_Config) -> None:
+    def Prepare(self, **kw_function_configs: Config) -> None:
         (self.save_root / "prepared.txt").write_text("1")
 
-    def Work(self, key: str, **kw_function_configs: Base_Config) -> Done:
+    def Work(self, key: str, **kw_function_configs: Config) -> Done:
         if key == "bad":
             raise ValueError("bad key")
         _text = f"{os.getpid()} {os.environ.get('KEYED_THREADS', '-')} {kw_function_configs.get('tag', '')}"
         (self.save_root / f"{key}.txt").write_text(_text)
         return Done(values={"key": key})
 
-    def Finish(self, **kw_function_configs: Base_Config) -> None:
+    def Finish(self, **kw_function_configs: Config) -> None:
         (self.save_root / "failed.txt").write_text(" ".join(self.failed_keys))
 
     @classmethod
@@ -128,7 +128,7 @@ class Keyed_Wait_Job(Key_Job):
     #: 키 하나의 잠(초) - 끊기지 않으면 끝나서 test 가 실패로 봄.
     LIMIT = 10.0
 
-    def Work(self, key: str, **kw_function_configs: Base_Config) -> Done:
+    def Work(self, key: str, **kw_function_configs: Config) -> Done:
         (self.save_root / f"{key}.pid").write_text(str(os.getpid()))
         time.sleep(self.LIMIT)
         return Done()

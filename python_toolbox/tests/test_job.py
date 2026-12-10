@@ -14,14 +14,14 @@ from typing import Any
 
 import pytest
 
-from python_toolbox.config import Base_Config
+from python_toolbox.config import Config
 from python_toolbox.constant import Code
 from python_toolbox.run.job import Job, Job_Error, Run_Code
 from python_toolbox.log import LOG_DIR, Attach, Detach, Log_Config, Log_Output
 
 
 @dataclass
-class _Model_Config(Base_Config):
+class _Model_Config(Config):
     patch: int = 32
 
 

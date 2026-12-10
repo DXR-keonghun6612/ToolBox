@@ -1,4 +1,4 @@
-"""설정 - 부모 `Base_Config`, 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
+"""설정 - 부모 `Config`, 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
 
 meta 는 중첩 dict 하나 - 경로는 `.` 로 이음, list 안은 경로 없음.
 값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼침.
@@ -29,7 +29,7 @@ CONFIG_PREFIX = "config@"
 
 
 @dataclass
-class Base_Config(Data_Schema):
+class Config(Data_Schema):
     """설정의 부모. 생성 때 `Check` 로 칸 타입을 검사 - 하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
 
     Attributes:
@@ -57,13 +57,13 @@ class Base_Config(Data_Schema):
         """
         _key = data.get("config_type") if isinstance(data, dict) else None
         _cls = CONFIGS.Get(_key, cls) if _key else cls
-        return super(Base_Config, _cls).From_dict(data, at)
+        return super(Config, _cls).From_dict(data, at)
 
 
-C_Type = TypeVar("C_Type", bound=Base_Config)
+C_Type = TypeVar("C_Type", bound=Config)
 
 #: 설정 클래스 등록표 - `config_type` 값 -> 클래스. 모든 사용처가 한 표 - key 가 겹치면 등록 때 실패.
-CONFIGS = Registry[type[Base_Config]]("config", Base_Config)
+CONFIGS = Registry[type[Config]]("config", Config)
 
 
 class Config_Space:

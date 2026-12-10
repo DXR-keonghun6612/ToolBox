@@ -17,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from python_toolbox.config import CONFIGS, Base_Config, Config_Space
+from python_toolbox.config import CONFIGS, Config, Config_Space
 
 _RES = Path(__file__).parent / "resource" / "config"
 
 
 @dataclass
-class _Model_Config(Base_Config):
+class _Model_Config(Config):
     patch: int = 0
     depth: int = 0
     lr: float = 0.1
@@ -44,7 +44,7 @@ class _Res_Config(_Model_Config):
 
 
 @dataclass
-class _Head_Config(Base_Config):
+class _Head_Config(Config):
     width: int = 0
 
 
@@ -56,7 +56,7 @@ class _Wide_Head_Config(_Head_Config):
 
 @CONFIGS.Register_module("test_net_Config")
 @dataclass
-class _Net_Config(Base_Config):
+class _Net_Config(Config):
     backbone: _Head_Config = field(default_factory=_Head_Config)
     heads: list[_Head_Config] = field(default_factory=list)
     bag: dict[str, _Head_Config] = field(default_factory=dict)
@@ -65,7 +65,7 @@ class _Net_Config(Base_Config):
 
 @CONFIGS.Register_module("test_data_Config")
 @dataclass
-class _Data_Config(Base_Config):
+class _Data_Config(Config):
     name: str = ""
     patch: int = 0
     sizes: list[int | None] = field(default_factory=list)

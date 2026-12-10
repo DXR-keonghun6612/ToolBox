@@ -14,7 +14,7 @@ graph RL
         schema["<b>schema.py</b><br/>Data_Schema"]
         registry["<b>registry.py</b><br/>Registry"]
         system["<b>system.py</b><br/>문자열, OS, 시각"]
-        config["<b>config.py</b><br/>Base_Config, CONFIGS, Config_Space"]
+        config["<b>config.py</b><br/>Config, CONFIGS, Config_Space"]
         log["<b>log.py</b><br/>Log_Config, Attach"]
     end
     subgraph file_pkg [file/]
@@ -42,7 +42,7 @@ graph RL
 
 - 설정 셋 - launcher 설정, 작업 구성 설정(`Job_Config` 하위), 기능 설정(작업 구성 설정의 `meta` 아래). meta 공간은 `Config_Space` 하나
 - 작업 이름 하나가 meta 의 맨 위 key 이자 `JOBS` 의 등록 이름 - 작업 구성 설정에 `object_type` 없음
-- 이름 - `config` 는 설정 객체(`Base_Config` 하위)에만, 설정 dict 와 그 파일 경로, 폴더는 `meta`(`meta`, `meta_path`, `meta_folder`)
+- 이름 - `config` 는 설정 객체(`Config` 하위)에만, 설정 dict 와 그 파일 경로, 폴더는 `meta`(`meta`, `meta_path`, `meta_folder`)
 - `__init__.py` 는 다시 내보낼 것이 있는 `file/` 에만 - 나머지는 namespace package, 모듈까지 적어 import
 
 ## 기반
@@ -51,7 +51,7 @@ graph RL
 | --- | --- | --- |
 | `Data_Schema` | 부모 - 칸 타입, dict <-> 객체(`Serialize`, `From_dict`, `Replace`), 검사(`Check`), 정체성(`Identity`, `Hash`, `Field_hashes`, `Diff`). 뺄 칸은 `__exclude_identity__` | 저장할 데이터, 설정 |
 | `Data_Schema` 하위 값 타입 | JSON 밖 값(배열 등)을 감쌈 - override `Digest`, `Save`, `Load`, `SUFFIX` | 사용처의 큰 값 |
-| `Base_Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
+| `Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register_module(key)` 로 등록 | 설정 |
 | `Unit_Config` | 부모 - 기록 선언(`log`) | 기능 설정 노드 |
 | `Job_Config` | 부모 - 작업 구성 설정. 상속해 그 작업의 칸을 더하고 `CONFIGS.Register_module(config_type)` 으로 등록 | 사용처 작업의 설정 |
 | `Job` | 부모 - `Work(**기능 설정)` 구현, override `Outcome`, `Locate_workspace`, `Locate_save_root`, `LOG_DIR`, `CACHE_DIR`. `JOBS.Register_module(작업 이름)` 으로 등록 - launcher 를 짓기 전에 import | 사용처 job |

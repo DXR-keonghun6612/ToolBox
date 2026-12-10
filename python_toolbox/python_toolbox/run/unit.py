@@ -8,12 +8,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from ..config import Base_Config
+from ..config import Config
 from ..log import Log_Config
 
 
 @dataclass
-class Unit_Config(Base_Config):
+class Unit_Config(Config):
     """실행 단위 하나의 설정. 사용처가 상속해 자기 칸을 더함 - 더한 칸은 정체성.
 
     Attributes:
