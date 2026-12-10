@@ -4,7 +4,7 @@
 
 ## 구조
 
-계층 다섯 - `constant` <- `schema`, `file`, `registry`, `system` <- `config` <- `log` <- `run/`. 같은 계층은 서로 모름.
+계층 다섯 - `constant` <- `schema`, `file`, `registry`, `system`, `output`, `clock` <- `config` <- `log` <- `run/`. 같은 계층은 서로 모름.
 화살표는 직접 import - 다른 화살표로 닿는 참조는 뺌.
 
 ```mermaid
@@ -13,7 +13,9 @@ graph RL
         constant["<b>constant.py</b><br/>Code"]
         schema["<b>schema.py</b><br/>Data_Schema"]
         registry["<b>registry.py</b><br/>Registry"]
-        system["<b>system.py</b><br/>문자열, OS, 시각"]
+        system["<b>system.py</b><br/>PYTHON_VERSION, Operating_System"]
+        output["<b>output.py</b><br/>String"]
+        clock["<b>clock.py</b><br/>Time_Utils"]
         config["<b>config.py</b><br/>Config, CONFIGS, Config_Space"]
         log["<b>log.py</b><br/>Log_Config, Attach"]
     end
