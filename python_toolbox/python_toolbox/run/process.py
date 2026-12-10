@@ -1,7 +1,7 @@
 """자식 프로세스의 공통 - 띄우는 방식, 부모가 사라지면 같이 끝남.
 
 부모가 사라지면 끝나는 것은 자식 쪽 감시 - 죽은 부모는 자식을 못 끊음(SIGKILL, OOM). 사슬로 아래까지 번짐.
-감시는 `multiprocessing` 의 부모 sentinel - OS 에 안 묶임. `multiprocessing` 자식만 - `subprocess` 자식은 그 자식이 따로.
+감시는 `multiprocessing` 의 부모 sentinel - `multiprocessing` 자식만 - `subprocess` 자식은 그 자식이 따로.
 끝은 바로 끊음 - 정리, 유예 없음.
 """
 from __future__ import annotations

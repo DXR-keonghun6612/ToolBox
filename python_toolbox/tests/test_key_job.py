@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 from support._jobs import Keyed_Job
 
-from python_toolbox.run.job import Code
+from python_toolbox.constant import Code
+from python_toolbox.run.job import Run_Code
 from python_toolbox.run.key_job import Done, Key_Code, Key_Job, Key_Stopped
 
 
@@ -99,7 +100,7 @@ def test_key_job_flow(tmp_path, caplog):
     # step : stop between keys - the rest not run, stopped code
     caplog.clear()
     _stop = _Stops_first("stop", tmp_path, save_root=str(tmp_path), log=None)
-    assert _stop.Run()["stop"][0] == Code.STOPPED, "stop: stopped code"
+    assert _stop.Run()["stop"][0] == Run_Code.STOPPED, "stop: stopped code"
     assert [_r.key for _r in _Messages(caplog, "key done")] == ["a"], "stop: second key not run"
 
     # step : stop inside a key - not a failure

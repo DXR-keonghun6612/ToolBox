@@ -1,5 +1,6 @@
-"""Utility for copying files into sliding-window directory groups."""
+"""파일을 미끄러지는 창 단위 폴더로 나눠 복사."""
 from __future__ import annotations
+
 from pathlib import Path
 from shutil import copyfile
 
@@ -9,16 +10,16 @@ def Make_the_file_group(
     keyword: str, size: int, stride: int, overlap: int,
     drop_last: bool = False
 ) -> None:
-    """Copies files into per-group directories using a sliding window.
+    """파일을 미끄러지는 창으로 묶어 묶음마다 폴더에 복사.
 
     Args:
-        file_dir: Source directory scanned with ``glob``.
-        save_dir: Destination directory containing per-group subdirectories.
-        keyword: Glob pattern used to filter source files.
-        size: Number of files included in each group window.
-        stride: Step between files selected inside one window.
-        overlap: Number of items overlapped between adjacent groups.
-        drop_last: Whether to drop the final incomplete group.
+        file_dir: 원본 폴더 - `keyword` 로 `glob`.
+        save_dir: 묶음 폴더들을 둘 폴더.
+        keyword: 원본 파일을 거르는 glob 패턴.
+        size: 묶음 하나의 파일 수.
+        stride: 창 안에서 고르는 파일 간격.
+        overlap: 이웃 묶음끼리 겹치는 수.
+        drop_last: 마지막 덜 찬 묶음을 버리나.
     """
     _range = size * stride
     _step = stride * (size - overlap)

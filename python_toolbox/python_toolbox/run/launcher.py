@@ -1,22 +1,7 @@
-"""실행 준비와 띄우기 - launcher 설정으로 자기 설정과 meta 공간을 만들고, `Run` 때 job 마다 설정을 지어 자기 프로세스로 띄우고, 결과가 들어오는 대로 기록.
+"""실행 준비와 띄우기 `Launcher` - launcher 설정으로 meta 공간을 만들고, `Run` 때 job 마다 설정을 지어 자기 프로세스로 띄우고 결과를 받음.
 
-launcher 설정은 진입점마다 하나, meta 와 따로 - 클래스는 `config` annotation, `config_type` 없음. 사용처는 상속해 선언만.
-launcher 설정은 파일, dict 중 하나 또는 둘 - 둘이면 dict 가 바탕, 파일의 값으로 덮음.
-meta 공간은 하나 - 맨 위 key 가 작업 이름, 값이 작업 구성 설정(`Job_Config`), 그 `meta` 아래 기능 설정. `${...}` 는 공간 전체에서 풂.
-`file@` 는 값이 나온 쪽 기준 - 파일은 그 폴더, dict 는 받은 폴더.
-job 클래스는 작업 이름으로 `JOBS`, 기능 설정 클래스는 `config_type` 으로 `CONFIGS`. 등록되려면 그 모듈이 먼저 import 되어야 함 - 사용처 몫.
-`Run` 은 고른 job(비면 meta 전부)의 작업 구성 설정, 기능 설정, job 클래스를 먼저 지은 뒤 띄움 - 하나라도 실패하면 아무것도 안 띄움.
-job 은 자기 프로세스에서 `(이름, 바탕 경로, **작업 구성 칸)` 으로 지어지고 `Run(**job 인자, **기능 설정)` - job 은 launcher 를 모름.
-job 경로 바탕 둘은 launcher 가 줌 - 바탕 경로(작업마다 `workspace` 또는 `<workspace>/<save_path>`, `job_bases`), 저장 바탕
-`<workspace>/<save_path>`. meta 의 작업에는 경로 칸 없음.
-job 인자는 이번 실행만의 값 - job 클래스 `Run` 의 이름 있는 인자. 이름은 띄우기 전에 그 시그니처로 봄, 값은 job 이 봄.
-job 프로세스는 launcher 가 사라지면 같이 끝남 - `Follow_parent`.
-멈춤은 요청만(`Stop`) - job 마다의 pipe 로 보내고, job 프로세스가 받아 `job.stop()`. 끝내는 것은 job.
-launcher 기록(`LAUNCHER_LOGGER`)은 둘만 - 띄움(이름, 시각), 결과(이름, 코드, 내용). 세부는 job 기록.
-기능 설정은 `config_type` 이 있는 dict 면 설정으로 짓고, 아니면 단순한 값 그대로.
-기록은 launcher, job 이 따로 - launcher 는 자기 `workspace` 아래 `LOG_DIR`, job 은 자기 자리 아래.
-진입 둘 - CLI 는 `Main(argv)`(argv 를 잘라 짓고 돌림, 종료 코드는 0 아닌 job 수), 코드는 생성자 + `Run(names, job_args, job_bases)`.
-결과 없이 끝난 job 프로세스 - 신호로 끊겼으면 `KILLED`, 스스로 끝났으면 그 `exitcode`, 0 이면 `FAILED`.
+job 은 launcher 를 모름 - 자기 프로세스에서 `(이름, 바탕 경로, **작업 구성 칸)` 으로 지어지고 `Run(**job 인자, **기능 설정)`.
+기록은 따로 - launcher 는 `workspace` 아래 `LOG_DIR` 에 띄움(이름, 시각)과 결과(이름, 코드, 내용)만, 세부는 job 기록.
 """
 from __future__ import annotations
 
@@ -32,8 +17,9 @@ from pathlib import Path
 from typing import Any, cast, get_type_hints
 
 from ..config import Base_Config, Config_Space
-from .job import JOBS, Code, Job, Job_Config, Result
-from .log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
+from ..constant import Code
+from ..log import LOG_DIR, Attach, Begin_run, Default_log, Log_Config
+from .job import JOBS, Job, Job_Config, Result, Run_Code
 from .process import START_METHOD, Follow_parent
 from .unit import Unit_Config
 
@@ -70,7 +56,7 @@ class Launcher_Config(Unit_Config):
 
 
 class Launcher:
-    """실행 준비와 띄우기. 사용처가 상속해 `config` 타입을 좁힐 수 있음.
+    """실행 준비와 띄우기. 사용처가 상속해 `config` 타입을 좁힐 수 있음 - 설정 클래스는 이 annotation, `config_type` 없음.
 
     Attributes:
         config: launcher 설정에서 지은 자기 설정.
@@ -152,7 +138,7 @@ class Launcher:
         job_bases: Mapping[str, Job_Base | str] | None = None
     ) -> dict[str, Result]:
         """고른 job 마다 작업 구성 설정, 기능 설정, job 클래스를 짓고, 자기 기록 선언을 걸고, job 마다 프로세스를 띄움.
-        결과가 들어오는 대로 기록. 저장 바탕이 없으면 띄우기 전에 만듦.
+        결과가 들어오는 대로 기록. 저장 바탕이 없으면 띄우기 전에 만듦. 짓기가 하나라도 실패하면 아무것도 안 띄움.
 
         결과 없이 끝난 job 프로세스 - 신호로 끊겼으면 `KILLED`(내용에 신호 번호), 스스로 끝났으면 그 `exitcode`, 0 이면 `FAILED`.
 
@@ -253,7 +239,7 @@ class Launcher:
     def Stop(self) -> None:
         """도는 job 마다 멈춤 요청을 보냄. 다른 스레드에서 불러도 됨 - `Run` 은 막혀 있는 동안. 도는 job 이 없으면 할 일 없음.
 
-        job 이 끝나는 것은 그 job 의 `Work` 가 `stopped` 를 본 뒤 - 결과 코드는 `Outcome` 이 정함(기본 `Code.STOPPED`).
+        job 이 끝나는 것은 그 job 의 `Work` 가 `stopped` 를 본 뒤 - 결과 코드는 `Outcome` 이 정함(기본 `Run_Code.STOPPED`).
         """
         with self._stops_lock:
             for _name, _conn in self._stops.items():
@@ -301,7 +287,7 @@ def _Run_job(name: str, job_cls: type[Job], workspace: str, kwarg: dict[str, Any
 def _No_result(exitcode: int | None) -> tuple[int, str]:
     """결과 없이 끝난 job 프로세스의 `(코드, 내용)`. `exitcode` 의 음수는 Python 이 붙인 신호 표시(-N)."""
     if exitcode is not None and exitcode < 0:
-        return Code.KILLED, f"job process killed by signal {-exitcode}"
+        return Run_Code.KILLED, f"job process killed by signal {-exitcode}"
     return (exitcode or Code.FAILED), "job process ended without a result"
 
 

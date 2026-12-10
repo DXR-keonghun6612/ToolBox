@@ -1,59 +1,35 @@
-"""Plain-text file reader and writer."""
+"""text 처리기."""
 from __future__ import annotations
-from pathlib import Path
 
-from ._base import File_Process, Handle_exp, Suffix_check
+from pathlib import Path
+from typing import Any
+
+from ._base import File_Code, File_Process
 
 
 class Text(File_Process):
-    """Handles plain-text file persistence."""
+    """text 파일 - 구분자로 나눈 글 목록."""
+
+    #: 글이 아닌 값.
+    WRITE_ERRORS = {TypeError: File_Code.UNSERIALIZABLE}
 
     @classmethod
-    @Handle_exp()
-    def Read_from(
-        cls, file: Path,
-        enc: str = "UTF-8", start: int = 0, delim: str = "\n"
-    ) -> tuple[bool, list[str]]:
-        """Reads a text file and splits it by a delimiter.
-
-        Args:
-            file: Input text file path.
-            enc: Text encoding.
-            start: Start index applied after splitting.
-            delim: Delimiter used to split the text.
-
-        Returns:
-            A tuple of ``(is_ok, parts)``.
+    def _Read(cls, file: Path, enc: str, start: int = 0, delim: str = "\n", **kwarg: Any) -> list[str]:
         """
-        _, _file = Suffix_check(file, ".txt")
-        if _file.exists():
-            return True, _file.read_text(enc).split(delim)[start:]
-        return False, []
+        Args:
+            start: 나눈 뒤 첫 조각의 번호.
+            delim: 구분자.
+        """
+        return file.read_text(enc).split(delim)[start:]
 
     @classmethod
-    @Handle_exp()
-    def Write_to(
-        cls, file: Path, data: str | list[str], enc: str = "UTF-8",
-        anno: list[str] | str | None = None
-    ) -> bool:
-        """Writes plain text to a file.
-
-        Args:
-            file: Output text file path.
-            data: String or string list to write.
-            enc: Text encoding.
-            anno: Optional header lines written before ``data``.
-
-        Returns:
-            ``True`` when the write succeeds.
+    def _Write(
+        cls, file: Path, data: str | list[str], enc: str, anno: list[str] | str | None = None, **kwarg: Any
+    ) -> None:
         """
-        cls.Ensure_dir(file)
-        _, _path = Suffix_check(file, ".txt", True)
-
-        _data = (
-            [anno] if isinstance(anno, str) else anno
-        ) if anno else []
-        _data += [data] if isinstance(data, str) else data
-
-        _path.write_text("\n".join(_data), enc)
-        return True
+        Args:
+            anno: `data` 앞에 쓰는 머리 줄.
+        """
+        _lines = ([anno] if isinstance(anno, str) else list(anno)) if anno else []
+        _lines += [data] if isinstance(data, str) else data
+        file.write_text("\n".join(_lines), enc)

@@ -1,13 +1,9 @@
-"""설정 - 설정의 부모 `Base_Config`, 설정 클래스 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
+"""설정 - 부모 `Base_Config`, 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
 
-meta 는 중첩 dict 하나 - 처음 dict, root 설정 파일들을 차례로 겹치고 argv 를 덮은 것. 기본값은 채우지 않음, 없는 칸은 dataclass 기본값.
-값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼쳐 그 자리 값을 바꿈.
-파일 지정은 `file@` 경로만 - 이름으로 고르는 묶음(config group) 없음.
-`file@` 상대 경로 - 파일 안은 그 파일의 폴더, 처음 dict 는 생성자의 `folder`, argv 는 cwd.
-경로는 `.` 로 이음, list 안은 경로 없음. `${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴.
-공용 값 자리 없음 - 참조는 다른 설정의 경로를 바로 지목.
-YAML flow list(`[${a}]`) 안의 참조는 `{` 때문에 못 읽음 - block list 나 따옴표로.
-검사는 지을 때 설정 객체가 스스로 - meta 에 넣을 때는 안 봄.
+meta 는 중첩 dict 하나 - 경로는 `.` 로 이음, list 안은 경로 없음.
+값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼침.
+`file@` 상대 경로 - 파일 안은 그 파일의 폴더, 처음 dict 는 `meta_folder`, argv 는 cwd.
+`${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴. YAML flow list(`[${a}]`) 안의 참조는 못 읽음 - block list 나 따옴표로.
 """
 from __future__ import annotations
 
@@ -21,6 +17,7 @@ from typing import Any, ClassVar, TypeVar, Union, get_args, get_origin, get_type
 
 import yaml
 
+from .constant import Code
 from .file import Read_from
 from .registry import Registry
 from .schema import Data_Schema
@@ -135,7 +132,10 @@ CONFIGS = Registry[type[Base_Config]]("config", Base_Config)
 
 
 class Config_Space:
-    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음. 참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂."""
+    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음. 참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂.
+
+    기본값은 채우지 않음 - 없는 칸은 지을 때 dataclass 기본값.
+    """
 
     def __init__(self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None) -> None:
         """Args:
@@ -283,10 +283,12 @@ def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
             raise ValueError(f"{_path}: file reference cycle")
         if not _path.is_file():
             raise FileNotFoundError(f"{_path}: config file not found")
-        _ok, _data = Read_from(_path)
-        if not _ok or not isinstance(_data, dict):
-            raise ValueError(f"{_path}: cannot read a mapping")
-        return _Overlay({}, _data, _path.parent, seen | {_path})
+        _got = Read_from(_path)
+        if _got.code != Code.OK:
+            raise ValueError(f"{_path}: cannot read - {_got.code.name}, {_got.reason}")
+        if not isinstance(_got.data, dict):
+            raise ValueError(f"{_path}: not a mapping")
+        return _Overlay({}, _got.data, _path.parent, seen | {_path})
     if value.startswith(CONFIG_PREFIX):
         _name = value[len(CONFIG_PREFIX):]
         CONFIGS.Get(_name)

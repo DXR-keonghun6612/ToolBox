@@ -15,8 +15,9 @@ from typing import Any
 import pytest
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.job import Code, Job, Job_Error
-from python_toolbox.run.log import LOG_DIR, Attach, Detach, Log_Config, Log_Output
+from python_toolbox.constant import Code
+from python_toolbox.run.job import Job, Job_Error, Run_Code
+from python_toolbox.log import LOG_DIR, Attach, Detach, Log_Config, Log_Output
 
 
 @dataclass
@@ -130,7 +131,7 @@ def test_job_flow(tmp_path, caplog):
 
     # step : a stop request ends with the stopped code
     _code, _content = _Stops("stop", tmp_path, save_root=_out_dir).Run()["stop"]
-    assert _code == Code.STOPPED and _content == "STOPPED", "stop: stopped code"
+    assert _code == Run_Code.STOPPED and _content == "STOPPED", "stop: stopped code"
 
     # step : own declaration - records go to its own file under the workspace log dir, detached after the run
     _logged = {"output": [{"format": "json", "to": "quiet.jsonl"}]}

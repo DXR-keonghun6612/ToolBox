@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.log import Log_Config
+from python_toolbox.log import Log_Config
 from python_toolbox.run.unit import IDENTITY, Diff, Unit_Config
 from python_toolbox.schema import Walk, Walk_rule
 

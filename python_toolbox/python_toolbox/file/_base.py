@@ -1,99 +1,161 @@
-"""Shared helpers and base classes for file readers and writers."""
+"""처리기의 바탕 - 결과 코드 `File_Code`, 결과 `File_Result`, 처리기 부모 `File_Process`.
+
+입출력 실패는 처리기가 결과 코드로 바꿔 돌려줌 - 판단은 부르는 쪽. 코드로 바꾸는 것은 반응 표에 있는 예외만, 나머지는 그대로 던짐.
+실패는 `python_toolbox.file` logger 로 알림 - 파일 없음은 DEBUG, 나머지는 WARNING 과 traceback.
+쓰기는 `<파일 이름>.tmp` 에 쓴 뒤 이름을 바꿈 - 실패하면 tmp 를 지우고 원래 파일은 그대로.
+"""
 from __future__ import annotations
+
+import logging
 from abc import ABC, abstractmethod
-from functools import wraps
-from typing import TypeVar, Callable, cast, Any
+from dataclasses import dataclass
+from enum import IntEnum, auto
 from pathlib import Path
+from typing import Any, ClassVar, Generic, TypeVar
 
-import json
+from ..constant import Code
+
+D = TypeVar("D")
+
+_LOG = logging.getLogger("python_toolbox.file")
+
+#: 쓰는 동안의 임시 파일 - `<파일 이름>` 뒤에 붙음.
+TEMP_SUFFIX = ".tmp"
 
 
-F = TypeVar("F", bound=Callable)
+class File_Code(IntEnum):
+    """파일 입출력의 결과 코드 - `Code` 다음 값부터."""
+
+    #: 읽을 파일이 없음.
+    NOT_FOUND = max(Code) + 1
+    #: 권한 부족.
+    PERMISSION = auto()
+    #: 파일 내용을 그 형식으로 못 읽음 - 문법, 인코딩.
+    PARSE = auto()
+    #: 값을 그 형식으로 못 씀.
+    UNSERIALIZABLE = auto()
+    #: 그 밖의 OS 입출력 오류.
+    IO = auto()
 
 
-def Handle_exp(extra_exp: dict[type[Exception], str] | None = None):
-    """Builds a decorator that converts exceptions into `(False, None)`.
+@dataclass(frozen=True)
+class File_Result(Generic[D]):
+    """입출력 결과 - iterable 아님, 칸으로 읽음.
 
-    Args:
-        extra_exp: Mapping from exception type to message prefix.
-
-    Returns:
-        A decorator that wraps the target callable.
+    Attributes:
+        code: `Code.OK` 또는 `File_Code` 의 멤버.
+        data: 읽은 값. 쓰기, 실패면 None.
+        reason: 실패 원인 - `<예외 이름>: <문구>`. 성공이면 빈 글.
     """
-    extra_exp = extra_exp or {}
 
-    def Checker(func: F) -> F:
-
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            try:
-                return func(*args, **kwargs)
-            except Exception as e:
-                _exp = type(e)
-                _msg = extra_exp.get(_exp, "알 수 없는 파일 처리 오류 발생:")
-                print(f"{_msg} -> {e}")
-            return False, None
-        return cast(F, wrapper)
-
-    return Checker
+    code: IntEnum
+    data: D | None = None
+    reason: str = ""
 
 
-BASIC_FILE_ERROR = {
-    PermissionError: "파일 권한 부족"
+#: 모든 형식의 읽기 반응 - 예외 타입 -> 코드. 위가 좁은 타입.
+_BASIC_READ: dict[type[BaseException], IntEnum] = {
+    FileNotFoundError: File_Code.NOT_FOUND,
+    PermissionError: File_Code.PERMISSION,
+    OSError: File_Code.IO,
+    UnicodeDecodeError: File_Code.PARSE,
 }
-
-JSON_FILE_READ_ERROR = {
-    **BASIC_FILE_ERROR,
-    json.JSONDecodeError: "JSON 파싱 오류 발생",
-    TypeError: "JSON 변환 불가능한 데이터 포함"
+#: 모든 형식의 쓰기 반응.
+_BASIC_WRITE: dict[type[BaseException], IntEnum] = {
+    PermissionError: File_Code.PERMISSION,
+    OSError: File_Code.IO,
+    UnicodeEncodeError: File_Code.UNSERIALIZABLE,
 }
-
-
-def Suffix_check(
-    path: Path, ext: list[str] | str, is_fix: bool = True
-) -> tuple[bool, Path]:
-    """Checks whether a path suffix matches the expected suffix set.
-
-    Args:
-        path: Path to validate.
-        ext: Allowed suffix or suffix list.
-        is_fix: Whether to replace a mismatched suffix with the first allowed
-            suffix.
-
-    Returns:
-        A tuple of `(is_valid, path_or_fixed_path)`.
-    """
-    _ext = ext if isinstance(ext, list) else [ext]
-    if path.suffix in _ext:
-        return True, path
-
-    return False, path.with_suffix(_ext[0]) if is_fix else path
 
 
 class File_Process(ABC):
-    """Abstract base class for format-specific file handlers."""
+    """형식별 처리기의 부모 - 하위 클래스는 `_Read`, `_Write` 와 형식별 반응 표를 줌.
+
+    Attributes:
+        READ_ERRORS: 형식별 읽기 반응 - 예외 타입 -> 코드. 공통 반응에 더함.
+        WRITE_ERRORS: 형식별 쓰기 반응.
+    """
+
+    READ_ERRORS: ClassVar[dict[type[BaseException], IntEnum]] = {}
+    WRITE_ERRORS: ClassVar[dict[type[BaseException], IntEnum]] = {}
 
     @classmethod
-    def Ensure_dir(cls, path: Path) -> None:
-        """Creates the parent directory for a file path if needed.
+    def Read_from(cls, file: Path, enc: str = "UTF-8", **kwarg: Any) -> File_Result[Any]:
+        """파일을 읽음.
 
         Args:
-            path: Target file path.
+            file: 읽을 파일.
+            enc: 인코딩.
+            **kwarg: 형식별 읽기 인자.
+
+        Returns:
+            성공이면 `(OK, 읽은 값)`, 반응 표의 실패면 `(그 코드, None, 원인)`.
+
+        Raises:
+            Exception: 반응 표에 없는 예외.
         """
-        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            return File_Result(Code.OK, cls._Read(file, enc, **kwarg))
+        except Exception as _e:
+            _code = _Code_of(_e, {**_BASIC_READ, **cls.READ_ERRORS})
+            if _code is None:
+                raise
+            return _Failed("read", file, _code, _e)
+
+    @classmethod
+    def Write_to(cls, file: Path, data: Any, enc: str = "UTF-8", **kwarg: Any) -> File_Result[None]:
+        """값을 파일에 씀 - `<파일 이름>.tmp` 에 쓴 뒤 이름을 바꿈. 없는 폴더는 만듦.
+
+        Args:
+            file: 쓸 파일.
+            data: 쓸 값.
+            enc: 인코딩.
+            **kwarg: 형식별 쓰기 인자.
+
+        Returns:
+            성공이면 `(OK)`, 반응 표의 실패면 `(그 코드, None, 원인)` - 원래 파일은 그대로.
+
+        Raises:
+            Exception: 반응 표에 없는 예외. tmp 는 지움.
+        """
+        _temp = file.with_name(file.name + TEMP_SUFFIX)
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            cls._Write(_temp, data, enc, **kwarg)
+            _temp.replace(file)
+            return File_Result(Code.OK)
+        except Exception as _e:
+            _code = _Code_of(_e, {**_BASIC_WRITE, **cls.WRITE_ERRORS})
+            if _code is None:
+                raise
+            return _Failed("write", file, _code, _e)
+        finally:
+            _temp.unlink(missing_ok=True)
 
     @classmethod
     @abstractmethod
-    def Read_from(
-        cls, *args, file: Path, enc: str = "UTF-8", **kwarg
-    ) -> tuple[bool, Any]:
-        """Reads data from a file."""
-        raise NotImplementedError
+    def _Read(cls, file: Path, enc: str, **kwarg: Any) -> Any:
+        """파일 내용을 그 형식으로 읽음."""
 
     @classmethod
     @abstractmethod
-    def Write_to(
-        cls, *args, file: Path, data: Any, enc: str = "UTF-8", **kwarg
-    ) -> bool:
-        """Writes data to a file."""
-        raise NotImplementedError
+    def _Write(cls, file: Path, data: Any, enc: str, **kwarg: Any) -> None:
+        """값을 그 형식으로 `file` 에 씀 - `file` 은 tmp 경로, 이름 바꾸기는 부모."""
+
+
+def _Code_of(error: Exception, table: dict[type[BaseException], IntEnum]) -> IntEnum | None:
+    """예외의 코드 - 그 타입에서 위로 가장 가까운 표의 타입. 없으면 None."""
+    for _type in type(error).__mro__:
+        if _type in table:
+            return table[_type]
+    return None
+
+
+def _Failed(act: str, file: Path, code: IntEnum, error: Exception) -> File_Result[Any]:
+    """실패를 알리고 결과로 바꿈."""
+    _reason = f"{type(error).__name__}: {error}"
+    if code is File_Code.NOT_FOUND:
+        _LOG.debug("%s %s: %s", act, file, code.name)
+    else:
+        _LOG.warning("%s %s: %s - %s", act, file, code.name, _reason, exc_info=error)
+    return File_Result(code, reason=_reason)

@@ -1,14 +1,8 @@
-"""키 반복 job - `Job` 위에서 대상 키를 고르고 키마다 같은 일을 돌림. 워커가 둘 이상이면 워커 프로세스 풀.
+"""키 반복 job `Key_Job` - 대상 키를 고르고 키마다 같은 일. 워커가 둘 이상이면 워커 프로세스 풀.
 
-반복은 `Run` - 사용처는 `Work` 를 키 하나의 일로 구현. 필요하면 `Keys`, `Prepare`, `Finish`, `Init_worker`. 기능 설정은 모두에 같이 감.
-실행 인자는 `Run` 의 이름 있는 인자 - `keys`(돌릴 키, 비면 `Keys()` 가 고른 전부), `workers`(워커 프로세스 수, 1 이면 차례로).
-차례 - `Prepare` -> 키 고르기 -> 키마다 `Work` -> `Finish`. 키 하나의 실패는 나머지를 안 막음, `Finish` 는 실패한 키가 있어도 부름.
-결과 코드 - 키가 하나라도 실패하면 `KEY_FAILED`, `Finish` 가 실패하면 `FINISH_FAILED`. 그 앞(`Prepare`, 키 고르기)의 실패는 `FAILED`.
-키 결과는 job logger 한 줄 - `key done`(INFO, `extra` 의 `key`, `values`, `reason`), `key failed`(ERROR, `key`, `reason`, `trace`),
-`key stopped`(INFO, `key`).
-멈춤은 키 사이 - 워커 풀이면 아직 안 띄운 키를 지움. 키 안에서 멈추는 일은 쓰기 전에 `Key_Stopped`.
-워커는 키 단위 - 워커마다 job 을 다시 짓고 기록 선언을 걸고 `Init_worker`. 키 결과는 워커가 돌려주고 부모 job 이 기록.
-부모가 사라지면 워커도 끝남 - `Follow_parent`.
+키 하나의 실패는 나머지를 안 막음. 멈춤은 키 사이 - 워커 풀이면 아직 안 띄운 키를 지움.
+키 결과는 워커가 돌려주고 부모 job logger 에 한 줄 - `key done`(INFO, `extra` 의 `key`, `values`, `reason`),
+`key failed`(ERROR, `key`, `reason`, `trace`), `key stopped`(INFO, `key`).
 """
 from __future__ import annotations
 
@@ -22,16 +16,16 @@ from enum import IntEnum, auto
 from pathlib import Path
 from typing import Any
 
-from .job import Code, Job, Result
-from .log import Attach
+from ..log import Attach
+from .job import Job, Result, Run_Code
 from .process import START_METHOD, Follow_parent
 
 
 class Key_Code(IntEnum):
-    """키 반복의 결과 코드 - `Code` 다음 값부터."""
+    """키 반복의 결과 코드 - `Run_Code` 다음 값부터. 그 앞(`Prepare`, 키 고르기)의 실패는 `Code.FAILED`."""
 
     #: 키가 하나 이상 실패 - 키마다의 사유는 `key failed` 기록.
-    KEY_FAILED = max(Code) + 1
+    KEY_FAILED = max(Run_Code) + 1
     #: `Finish` 실패.
     FINISH_FAILED = auto()
 

@@ -25,9 +25,10 @@ import pytest
 from support._jobs import Loop_Config, Model_Config
 
 from python_toolbox.config import Base_Config
-from python_toolbox.run.job import Code
+from python_toolbox.constant import Code
+from python_toolbox.run.job import Run_Code
 from python_toolbox.run.launcher import LAUNCHER_LOGGER, Launcher, Launcher_Config
-from python_toolbox.run.log import LOG_DIR, Detach
+from python_toolbox.log import LOG_DIR, Detach
 
 _RES = Path(__file__).parent / "resource" / "launcher"
 
@@ -180,7 +181,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
     _code, _content = _Det_Launcher(_file, ["crash.config_type=test_job"]).Run(["crash"])["crash"]
     assert _code == 5 and "without a result" in _content, "crash: exit code, no result"
     _code, _content = _Det_Launcher(_file, ["killed.config_type=test_job"]).Run(["killed"])["killed"]
-    assert _code == Code.KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
+    assert _code == Run_Code.KILLED and "signal 9" in _content, f"killed: killed code {_code} {_content}"
 
     # step : stop from another thread while Run blocks - the waiting job ends by its own Work with the stop code
     _waiting = _Det_Launcher(_file, ["wait.config_type=test_job"])
@@ -193,7 +194,7 @@ def test_launcher_flow(tmp_path, monkeypatch):
     _waiting.Stop()
     _runner.join(timeout=30)
     assert not _runner.is_alive(), "stop: Run returned"
-    assert _out["wait"][0] == Code.STOPPED and set(_out) == {"train", "fail", "wait"}, "stop: waiting job stopped, all results"
+    assert _out["wait"][0] == Run_Code.STOPPED and set(_out) == {"train", "fail", "wait"}, "stop: waiting job stopped, all results"
     _waiting.Stop()  # 도는 job 없음 - 할 일 없음
 
     # step : argv file@ swaps a process config relative to cwd

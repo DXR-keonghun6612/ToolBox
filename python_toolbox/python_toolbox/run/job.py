@@ -1,21 +1,6 @@
-"""작업의 바탕 - `(name, workspace, **칸)` 으로 지어지고, `Run(**기능 설정)` 이 기록을 걸고 `Work` 를 돌림. 실패는 그 작업 logger 의 ERROR 기록으로 셈.
+"""작업의 바탕 `Job` - 작업 구성 설정으로 지어지고, `Run(**기능 설정)` 이 기록을 걸고 `Work` 를 돌림.
 
-설정 두 겹 - 작업 구성 설정(`Job_Config`, 생성자)과 기능 설정(`Run` 의 인자). job 은 launcher 설정의 모양을 모름.
-실행 인자는 설정 밖 - 이번 실행만의 값(돌릴 대상, 프로세스 수), 결과를 안 바꿈. 사용처가 `Run` 을 override 해 이름 있는 인자로 받고
-기능 설정만 `super().Run` 에 넘김.
-기능 설정 묶음의 값은 설정이든 단순한 값이든 됨.
-경로 바탕 둘은 launcher 가 줌 - 바탕 경로(`workspace`), 저장 바탕(`save_root`). 바탕 경로는 없으면 생성자가 실패.
-job 자리는 생성자가 정함 - `<workspace>/<이름>`(`Locate_workspace`), 저장 위치 `<save_root>/<이름>`(`Locate_save_root`). 다른 자리가 필요한 job 이 override.
-job 자리 아래 `LOG_DIR` 에 job 기록, `CACHE_DIR` 에 그 job 만 쓰는 cache(`cache_root`, 만들지 않음).
-job 자리, 저장 위치는 없으면 `Run` 이 만들고 기록 선언 뒤에 WARNING.
-저장 위치 아래 자리는 `Work` 가 정함.
-기능 설정 남기기와 비교는 사용처의 `Work` - 무엇을 비교할지는 사용처가 정함.
-`Run` 의 결과는 `{이름: (코드, 내용)}` - `Outcome` 이 정함. 코드는 `Code` - 실행 방식, 사용처는 자기 `IntEnum` 을 이어 붙임.
-코드를 매기는 것 둘 - `Fail` 은 기록하고 이어 돎, `Job_Error` 는 던지면 그 코드로 끝남. 겹치면 큰 코드.
-진행, 결과, 실패는 모두 logging 으로 남김 - 따로 event 없음. 어느 프로세스에서 돌릴지는 부르는 쪽 몫.
-키마다 반복, 워커 풀 같은 실행 방식은 안 가짐 - `key_job`.
-멈춤은 요청만(`stop`) - `Work` 가 `stopped` 를 보고 끝냄.
-job 클래스는 `JOBS` 에 등록 - 이름은 launcher meta 의 작업 이름.
+진행, 결과, 실패는 모두 그 작업 logger 로 - 실패는 ERROR 기록으로 셈, 따로 event 없음.
 """
 from __future__ import annotations
 
@@ -28,28 +13,24 @@ from enum import IntEnum, auto
 from pathlib import Path
 from typing import Any, ClassVar
 
+from ..constant import Code
+from ..log import LOG_DIR, Attach, Begin_run, Default_log, Detach, Log_Config
 from ..registry import Registry
 from ..schema import Walk, Walk_rule
-from .log import LOG_DIR, Attach, Begin_run, Default_log, Detach, Log_Config
 from .unit import Unit_Config
 
 #: job 자리 아래 cache 폴더 이름 - 그 job 만 씀.
 CACHE_DIR = ".cache"
 
 
-class Code(IntEnum):
-    """결과 코드 - toolbox 공용. 0 정상, 나머지는 실패의 갈래.
+class Run_Code(IntEnum):
+    """실행의 결과 코드 - `Code` 다음 값부터. 실행 방식, 사용처는 이 뒤에 이어 붙임.
 
-    실행 방식, 사용처는 자기 `IntEnum` 을 이 뒤에 이어 붙임 - 첫 멤버는 `max(앞 enum) + 1`, 나머지 `auto()`.
-    번호는 선언 차례 - 앞 enum 에 멤버가 늘면 뒤 번호가 밀림. 읽는 쪽은 0 인지와 이름을 봄.
+    `Code.FAILED` 는 구분 없는 실패 - 일의 예외, ERROR 기록, 결과 없이 끝난 job 프로세스.
     """
 
-    #: 정상 종료.
-    OK = 0
-    #: 구분 없는 실패 - 일의 예외, ERROR 기록, 결과 없이 끝난 job 프로세스.
-    FAILED = auto()
     #: 멈춤 요청으로 끝남.
-    STOPPED = auto()
+    STOPPED = max(Code) + 1
     #: job 프로세스가 신호로 끊김 - launcher 가 남김.
     KILLED = auto()
 
@@ -200,7 +181,7 @@ class Job:
             errors: 이번 실행의 ERROR 기록 수.
         """
         if self.stopped:
-            return Code.STOPPED, Code.STOPPED.name
+            return Run_Code.STOPPED, Run_Code.STOPPED.name
         if self.code != Code.OK:
             return self.code, f"{self.code.name} - {errors} error records"
         if errors:
@@ -211,6 +192,7 @@ class Job:
         """시작 시각을 정하고, job 자리를 만들고 자기 기록 선언을 걸고, 저장 위치를 만든 뒤 등록된 일(`_work`, 기본 `Work`).
         만든 자리는 WARNING 으로 남김.
         일의 예외는 `log.exception` 으로 남기고 실패로, `Job_Error` 는 그 코드로 - 다시 던지지 않음.
+        실행 인자(돌릴 대상, 프로세스 수)는 설정 밖 - 사용처가 override 해 이름 있는 인자로 받고 기능 설정만 `super().Run` 에.
 
         아래 logger 의 ERROR 도 셈 - 아래에 자기 선언이 있어도. 선언은 끝나면 뗌.
 

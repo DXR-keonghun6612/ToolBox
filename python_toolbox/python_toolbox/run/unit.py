@@ -12,8 +12,8 @@ from dataclasses import dataclass, fields
 from typing import Any, ClassVar
 
 from ..config import Base_Config
+from ..log import Log_Config
 from ..schema import Data_Schema, Walk, Walk_rule
-from .log import Log_Config
 
 #: 정체성의 `Walk` 규칙 - 필드 이름 그대로, 노드마다 `__exclude_identity__` 를 뺌.
 IDENTITY = Walk_rule(skip="__exclude_identity__")

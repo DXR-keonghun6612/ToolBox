@@ -1,4 +1,4 @@
-"""실행 기록 - logger 하나에 자기 선언(수준, 출력 목록)을 거는 표준 logging 설정. 기록하는 쪽은 `logging.getLogger(이름)` 만 씀.
+"""기록 선언 - logger 하나에 자기 선언(수준, 출력 목록)을 거는 표준 logging 설정. 기록하는 쪽은 `logging.getLogger(이름)` 만 씀.
 
 출력 하나 = 형식(`FORMATS`) + 방향(`STREAMS` 의 흐름 또는 기록 폴더 안 파일 이름). 파일 이름의 `TIME_SLOT` 은 그 실행의 시작 시각.
 선언한 logger 의 record 는 그 선언의 출력에만 - 위 선언의 출력은 가장 가까운 선언이 자기가 아닌 record 를 거름.
@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from ..config import Base_Config
+from .config import Base_Config
 
 #: text 형식 한 줄.
 TEXT_FORMAT = "%(asctime)s %(levelname)s %(name)s - %(message)s"
