@@ -5,8 +5,9 @@
 
 from ._main import Main
 from ._popup import Popup
-from ._progress import Progress_popup
+from ._progress import Progress_popup, Record_Handler
 from ._style import Base, Palette, Tokens
 from .builder import Fill, Find, Names, Sheet
 
-__all__ = ["Base", "Fill", "Find", "Main", "Names", "Palette", "Popup", "Progress_popup", "Sheet", "Tokens"]
+__all__ = ["Base", "Fill", "Find", "Main", "Names", "Palette", "Popup", "Progress_popup", "Record_Handler", "Sheet",
+           "Tokens"]

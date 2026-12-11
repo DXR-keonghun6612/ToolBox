@@ -2,23 +2,27 @@
 
 공개 메서드는 어느 스레드에서 불러도 됨 - 안에서 신호를 내고, 화면은 popup 이 사는 GUI 스레드에서 바뀜.
 멈춤 버튼은 `stop_requested` 신호만 - 무엇을 멈출지는 잇는 쪽.
-`end` 의 코드 0 은 정상 종료, 1 이상은 비정상 종료 - 글은 받은 그대로 상태 줄에, `result` 로 남음.
-`record` 는 python_toolbox 기록 한 줄(`Json_formatter` 의 dict) - 로그 칸 한 줄, launcher 의 `job ended` 수 / `total` 이 진행.
+`end` 의 코드 0 은 정상 종료, 1 이상은 비정상 종료 - 글은 받은 그대로 상태 줄에, `result` 로 남고 `ended` 신호.
+`record` 는 python_toolbox 기록 한 줄(`Json_formatter` 의 dict) - 로그 칸 한 줄. 기록을 보고 진행을 세는 것은 하위 클래스.
+`Record_Handler` 는 logger 의 기록을 `record` 로 - 어느 스레드의 기록이든.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
-from python_toolbox.run.launcher import LAUNCHER_LOGGER
+from python_toolbox.output.log import Json_formatter
 
 from .. import component
 from ._popup import Popup
 
-__all__ = ["Progress_popup"]
+__all__ = ["Progress_popup", "Record_Handler"]
 
 
 class Progress_popup(Popup):
@@ -29,12 +33,14 @@ class Progress_popup(Popup):
         state: 상태 줄 - 지난 시간, 진행, 마지막 줄
         log: 로그 칸 - `line` 으로 받은 줄
         stop_requested: 멈춤 버튼을 누름
+        ended: 끝남 - `end` 의 코드, 글. 화면을 고친 뒤
     """
 
     #: 상태 줄을 고치는 간격(ms).
     TICK_MS = 1000
 
     stop_requested = Signal()
+    ended = Signal(int, str)
     _begun = Signal(object)
     _reported = Signal(int, int, str)
     _lined = Signal(str)
@@ -69,7 +75,6 @@ class Progress_popup(Popup):
         self._tick = QTimer(self)
         self._tick.setInterval(self.TICK_MS)
         self._tick.timeout.connect(self._show_state)
-        self._ended_jobs = 0
         self._begun.connect(self._on_begin)
         self._reported.connect(self._on_report)
         self._lined.connect(self._on_line)
@@ -100,7 +105,7 @@ class Progress_popup(Popup):
 
         Args:
             lock: `end` 까지 잠글 위젯.
-            total: 진행의 전체 - `record` 로 받을 launcher 의 job 수. `report` 만 쓰면 0.
+            total: 진행의 전체. 0 이면 모름 - `report` 가 다시 줌.
 
         Raises:
             RuntimeError: 앞의 진행이 아직 안 끝남.
@@ -120,7 +125,7 @@ class Progress_popup(Popup):
         self._lined.emit(text)
 
     def record(self, record: dict[str, Any]) -> None:
-        """python_toolbox 기록 한 줄 - 로그 칸 한 줄, launcher 의 `job ended` 는 진행."""
+        """python_toolbox 기록 한 줄 - 로그 칸 한 줄."""
         self._recorded.emit(record)
 
     def end(self, code: int, message: str = "") -> None:
@@ -138,7 +143,6 @@ class Progress_popup(Popup):
         self.log.clear()
         self._last = ""
         self._done, self._total = 0, _total
-        self._ended_jobs = 0
         self._locked = lock
         for _w in self._locked:
             _w.setEnabled(False)
@@ -174,13 +178,11 @@ class Progress_popup(Popup):
         self._close.setEnabled(True)
         self._result = (code, message)
         self._running = False
+        self.ended.emit(code, message)
 
     def _on_record(self, record: dict[str, Any]) -> None:
         self._on_line(f"{record.get('time', '')} {record.get('level', '')} {record.get('name', '')} - "
                       f"{record.get('message', '')}")
-        if record.get("name") == LAUNCHER_LOGGER and record.get("message") == "job ended":
-            self._ended_jobs += 1
-            self._on_report(self._ended_jobs, self._total, f"{record.get('job', '')} ended")
 
     # ── 안 ────────────────────────────────────────────────────────────────────
     def _progress_text(self) -> str:
@@ -194,3 +196,21 @@ class Progress_popup(Popup):
     def _on_stop(self) -> None:
         self._stop.setEnabled(False)
         self.stop_requested.emit()
+
+
+class Record_Handler(logging.Handler):
+    """logging 기록 하나를 `Json_formatter` 의 dict 로 받는 쪽에 - 보통 `Progress_popup.record`.
+
+    잇는 쪽이 logger 에 걸고 떼어 냄 - 작업 logger(`job`) 에 걸면 그 아래 job 의 기록이 다 옴.
+    """
+
+    def __init__(self, sink: Callable[[dict[str, Any]], Any]) -> None:
+        """Args:
+        sink: 기록 dict 를 받는 것.
+        """
+        super().__init__()
+        self.setFormatter(Json_formatter())
+        self._sink = sink
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self._sink(json.loads(self.format(record)))

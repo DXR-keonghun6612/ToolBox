@@ -1,6 +1,0 @@
-project_name: ui
-workspace: .
-save_path: out
-meta:
-  quick: file@./job.yaml
-  broken: file@./job.yaml

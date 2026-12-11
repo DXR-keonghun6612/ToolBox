@@ -114,10 +114,10 @@ def _items(value: dict | str, base: Path, where: str) -> tuple[dict, Path]:
     if isinstance(value, dict):
         return value, base
     _path = base / value
-    _ok, _data = Make_dict_from(_path)
-    if not _ok or not isinstance(_data, dict):
-        raise ValueError(f"{where}.items: cannot read a map from {_path}")
-    return _data, _path.parent
+    _read = Make_dict_from(_path)
+    if _read.code or not isinstance(_read.data, dict):
+        raise ValueError(f"{where}.items: cannot read a map from {_path} {_read.reason}")
+    return _read.data, _path.parent
 
 
 def _action(value: Any, where: str) -> Action:

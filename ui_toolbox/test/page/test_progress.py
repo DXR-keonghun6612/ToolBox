@@ -1,17 +1,19 @@
-"""진행 화면 - begin 으로 잠그고, 다른 스레드에서 온 report, line, end 가 GUI 스레드에서 보이고, 멈춤은 신호만, config 의 link.
+"""진행 화면 - begin 으로 잠그고, 다른 스레드에서 온 report, line, end 가 GUI 스레드에서 보이고, 끝은 `ended` 신호,
+logger 기록은 `Record_Handler` 로 로그 칸에, 멈춤은 신호만, config 의 link.
 
 입력 파일 없음. 다른 스레드는 `threading.Thread` 하나.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 
 import pytest
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QWidget
 
-from ui_toolbox.page import Fill, Progress_popup
+from ui_toolbox.page import Fill, Progress_popup, Record_Handler
 
 
 def _wait(ready, ms: int = 2000) -> None:
@@ -35,7 +37,9 @@ def test_progress_popup_flow():
 
     # step : report, line, end from another thread - shown in the GUI thread
     _seen_thread: list = []
+    _ended: list = []
     _pop._lined.connect(lambda _t: _seen_thread.append(threading.get_ident()))
+    _pop.ended.connect(lambda _c, _m: _ended.append((_c, _m, _pop.running)))
 
     def _work() -> None:
         for _i in range(3):
@@ -50,6 +54,19 @@ def test_progress_popup_flow():
     assert _target.isEnabled() and _pop._close.isEnabled() and not _pop._stop.isEnabled(), "end: unlocked"
     assert _pop.state.text() == "끝 - 성공 · 3 / 3 · 3 keys", f"end: summary {_pop.state.text()}"
     assert set(_seen_thread) == {threading.get_ident()}, "end: received in the GUI thread"
+    assert _ended == [(0, "3 keys", False)], f"end: ended signal after the screen {_ended}"
+
+    # step : record handler - a logger's records from another thread as log lines, removed by the connector
+    _logger = logging.getLogger("job.test_progress")
+    _logger.setLevel(logging.INFO)
+    _handler = Record_Handler(_pop.record)
+    _logger.addHandler(_handler)
+    _pop.begin()
+    threading.Thread(target=lambda: (_logger.info("key ended"), _pop.end(0))).start()
+    _wait(lambda: not _pop.running)
+    _logger.removeHandler(_handler)
+    assert _pop.log.toPlainText().endswith("INFO job.test_progress - key ended"), \
+        f"record: logger line {_pop.log.toPlainText()}"
 
     # step : stop button only signals - the connector decides, then ends as failed
     _asked: list = []
