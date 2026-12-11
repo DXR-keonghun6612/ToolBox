@@ -57,6 +57,8 @@ graph RL
 - meta 는 job 트리 하나 - 맨 위 job 의 설정(`workspace`, `save_root`, `log`), 기능 설정 `meta`, 하위 job `steps`. 공간은 `Config_Space`
 - job 이름(`steps` 의 key)이 `JOBS` 의 등록 이름 - job 설정에 `object_type` 없음. 이름의 이음이 트리 경로, 자리가 그 경로
 - `flow/` 의 `job.py` 는 job 의 선언, `build.py` 는 엮기(`Build`), `__init__.py` 는 실행(`Run`)
+- 멈춤은 실행의 것 - 부르는 쪽이 `Stop_signal()` 로 만들어 `Run(stop=)` 에, 하위 job, 워커, `Work` 인자에 같은 신호.
+  `Job` 은 실행 상태 없음
 - 부모 job 을 돌리면 하위 job 이 등록 차례대로 돌고, 성공한 하위 job 의 state 가 부모 state 의 같은 이름 field 를 덮어씀 -
   결과를 보고 반영할 것은 하위 job 을 직접 돌림
 - 이름 - `config` 는 설정 객체(`Config` 하위)에만, 설정 dict 와 그 파일 경로, 폴더는 `meta`(`meta`, `meta_path`, `meta_folder`)

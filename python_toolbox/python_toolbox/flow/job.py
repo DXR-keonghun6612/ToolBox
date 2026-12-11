@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import copy
 import logging
-import threading
 from dataclasses import dataclass, field
+from multiprocessing.synchronize import Event
 from pathlib import Path
 from typing import Any, ClassVar, get_type_hints
 
@@ -88,7 +88,6 @@ class Job:
         self.workspace = Path(self.config.workspace) / name
         self.save_root = Path(self.config.save_root) / name
         self.log = logging.getLogger(f"job.{name.replace('/', '.')}" if name else "job")
-        self._stop = threading.Event()
         for _member, _kind in get_type_hints(type(self)).items():
             if isinstance(_kind, type) and issubclass(_kind, Job):
                 _path = f"{name}/{_member}" if name else _member
@@ -106,7 +105,8 @@ class Job:
         setattr(self, member, step)
 
     def Work(
-        self, key: str, state: Data_Schema | None, parent: Data_Schema | None, **values: Any
+        self, key: str, state: Data_Schema | None, parent: Data_Schema | None, stop: Event,
+        **values: Any,
     ) -> Result:
         """잎 job 의 일 - state 를 고치고 종료 상태 `Result` 를 돌려줌.
 
@@ -116,6 +116,7 @@ class Job:
             key: 키.
             state: 이 job 의 state - `STATE` 가 없으면 None.
             parent: 부모의 state - 읽기만.
+            stop: 실행의 멈춤 신호 - 서면 알맞은 자리에서 `flow.Key_Stopped`.
             **values: 기능 설정과 실행 값.
         """
         raise NotImplementedError(f"{type(self).__name__}.Work")
@@ -139,19 +140,6 @@ class Job:
         for _name in self.READS if parent is not None else ():
             setattr(_state, _name, copy.deepcopy(getattr(parent, _name)))
         return _state, _before
-
-    def stop(self) -> None:
-        """멈춤 요청 - 키 사이, 하위 job 사이, `Work` 가 `stopped` 를 보고 끝냄. 하위 job 도 따름."""
-        self._stop.set()
-
-    def Clear_stop(self) -> None:
-        """멈춤 요청을 지움 - 이 job 의 실행이 끝날 때."""
-        self._stop.clear()
-
-    @property
-    def stopped(self) -> bool:
-        """멈춤 요청이 왔나 - 자기 또는 위 job."""
-        return self._stop.is_set() or (self.owner is not None and self.owner.stopped)
 
 
 #: job 클래스 등록표 - 이름은 meta 트리의 job 이름(경로의 끝).

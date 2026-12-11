@@ -6,7 +6,8 @@
 결과를 보고 반영할 것은 하위 job 을 직접 `Run` - 부모 state 는 안 건드림.
 
 종료 상태 `Result` - `Work` 가 돌려준 것, `Job_Error` 의 코드, `Key_Stopped` 는 `STOPPED`, 그 밖의 예외는 `FAILED`.
-워커가 둘 이상이면 키를 워커 프로세스로 나눔 - 워커는 부모를 따라 끝나고, 같은 meta 로 트리를 다시 지어 그 job 을 찾음.
+워커가 둘 이상이거나 `isolate` 면 키를 워커 프로세스로 나눔 - 워커는 부모를 따라 끝나고, 같은 meta 로 트리를 다시 지어 그 job 을 찾음.
+멈춤은 실행의 것 - 부르는 쪽이 `Stop_signal` 로 만들어 `Run` 에 넘김. 하위 job, 워커, `Work` 가 같은 신호를 봄.
 """
 from __future__ import annotations
 
@@ -15,10 +16,11 @@ import os
 import threading
 import traceback
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import fields
 from enum import IntEnum, auto
 from multiprocessing.connection import wait
+from multiprocessing.synchronize import Event
 from typing import Any
 
 from ..constant import Code, Result
@@ -83,9 +85,14 @@ def _Follow(sentinel: int) -> None:
     os._exit(1)   # 종료 코드를 받을 부모가 없음
 
 
+def Stop_signal() -> Event:
+    """실행 하나의 멈춤 신호 - `set()` 이 멈춤 요청. 스레드, 워커 프로세스가 같이 봄."""
+    return multiprocessing.get_context(START_METHOD).Event()
+
+
 def Run(
-    job: Job, keys: Sequence[str] = (), workers: int = 1,
-    parent: Data_Schema | None = None, **values: Any,
+    job: Job, keys: Sequence[str] = (), workers: int = 1, isolate: bool = False,
+    parent: Data_Schema | None = None, stop: Event | None = None, **values: Any,
 ) -> dict[str, Result]:
     """`job` 을 키마다 돌림. 맨 위 job 은 시작 시각을 정함, job 에 기록 선언이 있으면 걸고 끝나면 뗌.
 
@@ -93,7 +100,9 @@ def Run(
         job: 돌릴 job.
         keys: 돌릴 키. 비면 `job.Keys()`.
         workers: 워커 프로세스 수. 1 이면 이 프로세스에서 차례로.
+        isolate: 워커가 하나여도 워커 프로세스로 - `Work` 가 죽어도 이 프로세스는 남음.
         parent: 부모의 state - `READS` field 를 가져감.
+        stop: 멈춤 신호(`Stop_signal`) - 키 사이, 하위 job 사이, `Work` 가 봄. 비면 멈추지 않는 실행.
         **values: 실행 값 - 그 job 의 기능 설정을 덮음. 하위 job 에도 감.
 
     Returns:
@@ -104,34 +113,40 @@ def Run(
     """
     if workers < 1:
         raise ValueError(f"{job.name}: workers must be 1 or more")
+    _stop = Stop_signal() if stop is None else stop
     if job.owner is None:
         Begin_run()
     if job.config.log is not None:
         Attach(job.log.name, job.config.log, job.workspace / LOG_DIR)
     try:
         _keys = list(keys) or job.Keys(**{**job.functions, **values})
-        if min(workers, len(_keys)) <= 1:
-            _results: dict[str, Result] = {}
+        if not _keys:
+            return {}
+        _results: dict[str, Result] = {}
+        if not isolate and min(workers, len(_keys)) <= 1:
             for _key in _keys:
-                if job.stopped:
+                if _stop.is_set():
                     break
-                _results[_key] = _Report(job, _key, *_Key(job, _key, parent, values))
+                _results[_key] = _Report(job, _key, *_Key(job, _key, parent, values, _stop))
             return _results
-        _context = multiprocessing.get_context(START_METHOD)
         _spec = _Rebuild_spec(job)
         with ProcessPoolExecutor(
-            workers, mp_context=_context, initializer=_Init_worker, initargs=(_spec,)
+            min(workers, len(_keys)), mp_context=multiprocessing.get_context(START_METHOD),
+            initializer=_Init_worker, initargs=(_spec, _stop)
         ) as _pool:
-            _futures = {_k: _pool.submit(_Work_key, _k, parent, values) for _k in _keys}
-            return {_k: _Report(job, _k, *_f.result()) for _k, _f in _futures.items()}
+            _futures = {_pool.submit(_Work_key, _k, parent, values): _k for _k in _keys}
+            for _future in as_completed(_futures):
+                _outcome = _future.result()
+                if _outcome is not None:
+                    _results[_futures[_future]] = _Report(job, _futures[_future], *_outcome)
+            return {_k: _results[_k] for _k in _keys if _k in _results}
     finally:
         if job.config.log is not None:
             Detach(job.log.name)
-        job.Clear_stop()
 
 
 def _Key(
-    job: Job, key: str, parent: Data_Schema | None, values: dict[str, Any]
+    job: Job, key: str, parent: Data_Schema | None, values: dict[str, Any], stop: Event
 ) -> tuple[Result, str]:
     """키 하나 - `(종료 상태, trace)`. 잠금을 쥔 동안 state 를 채우고 일한 뒤 바뀐 field 를 씀 - 일이 실패해도."""
     _folder = job.save_root / key
@@ -141,8 +156,8 @@ def _Key(
             _state, _before = job.Take(key, parent)
             try:
                 if job.steps:
-                    return _Steps(job, key, _state, values), ""
-                _result = job.Work(key, _state, parent, **{**job.functions, **values})
+                    return _Steps(job, key, _state, values, stop), ""
+                _result = job.Work(key, _state, parent, stop, **{**job.functions, **values})
                 if not isinstance(_result, Result):
                     raise TypeError(
                         f"{type(job).__name__}.Work must return a Result, got {type(_result).__name__}")
@@ -164,16 +179,18 @@ def _Key(
 
 
 def _Steps(
-    job: Job, key: str, state: Data_Schema | None, values: dict[str, Any]
+    job: Job, key: str, state: Data_Schema | None, values: dict[str, Any], stop: Event
 ) -> Result:
-    """하위 job 을 등록 차례대로. 성공하면 그 state 로 `state` 의 같은 이름 field 를 덮어씀.
+    """하위 job 을 등록 차례대로, 같은 멈춤 신호로. 성공하면 그 state 로 `state` 의 같은 이름 field 를 덮어씀.
 
     하위 job 이 실패하면 그 종료 상태로 멈춤. 사이에 멈춤 요청이면 `STOPPED`.
     """
     for _step in job.steps:
-        if job.stopped:
+        if stop.is_set():
             return Result(Run_Code.STOPPED, Run_Code.STOPPED.name)
-        _result = Run(_step, [key], parent=state, **values)[key]
+        _result = Run(_step, [key], parent=state, stop=stop, **values).get(key)
+        if _result is None:   # 하위 job 이 키를 돌기 전에 멈춤
+            return Result(Run_Code.STOPPED, Run_Code.STOPPED.name)
         if _result.code != Code.OK:
             return Result(_result.code, f"{_step.name}: {_result.reason}")
         _done, _ = _step.Take(key, None)
@@ -205,11 +222,13 @@ def _Rebuild_spec(job: Job) -> _Spec:
 
 #: 워커 프로세스의 job - `_Init_worker` 가 세움.
 _WORKER_JOB: Job | None = None
+#: 워커 프로세스가 받은 멈춤 신호 - 부모의 실행과 같은 것.
+_WORKER_STOP: Event | None = None
 
 
-def _Init_worker(spec: _Spec) -> None:
-    """워커가 설 때 - 부모를 따라 끝나게, job 을 다시 짓고 기록 선언을 검."""
-    global _WORKER_JOB
+def _Init_worker(spec: _Spec, stop: Event) -> None:
+    """워커가 설 때 - 부모를 따라 끝나게, job 을 다시 짓고 기록 선언을 검, 멈춤 신호를 쥠."""
+    global _WORKER_JOB, _WORKER_STOP
     Follow_parent()
     _meta, _name, _cls, _workspace, _kwarg = spec
     if _meta is not None:
@@ -220,16 +239,18 @@ def _Init_worker(spec: _Spec) -> None:
         _job = _cls(_name, _workspace, **_kwarg)
     if _job.config.log is not None:
         Attach(_job.log.name, _job.config.log, _job.workspace / LOG_DIR)
-    _WORKER_JOB = _job
+    _WORKER_JOB, _WORKER_STOP = _job, stop
 
 
 def _Work_key(
     key: str, parent: Data_Schema | None, values: dict[str, Any]
-) -> tuple[Result, str]:
-    """워커 안 키 하나."""
-    if _WORKER_JOB is None:
+) -> tuple[Result, str] | None:
+    """워커 안 키 하나. 멈춤 요청 뒤에 받은 키는 안 돌고 None - 결과에서 빠짐."""
+    if _WORKER_JOB is None or _WORKER_STOP is None:
         raise RuntimeError("worker job is not set")
-    return _Key(_WORKER_JOB, key, parent, values)
+    if _WORKER_STOP.is_set():
+        return None
+    return _Key(_WORKER_JOB, key, parent, values, _WORKER_STOP)
 
 
 def Main(argv: Sequence[str]) -> int:

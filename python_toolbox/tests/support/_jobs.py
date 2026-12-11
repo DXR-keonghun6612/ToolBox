@@ -8,6 +8,8 @@ job - `JOBS` 에 등록, 이름은 meta 트리의 job 이름.
 - `train` : `save_root/<키>/done.txt` 에 `<epochs> <model.patch> <tag>`
 - `coded` : 키 `bad` 는 `Job_Error(CUSTOM)`, `boom` 은 예외, `warn` 은 `Result(CUSTOM)` 을 돌려줌, 나머지는 성공
 - `pid_wait` : 키마다 `save_root/<키>.pid` 에 자기 pid, `LIMIT` 초 잠 - 워커가 부모를 따라 끝나는지 볼 때
+- `pid_write` : 키마다 `save_root/<키>.pid` 에 자기 pid - 어느 프로세스에서 돌았는지 볼 때
+- `stop_wait` : 키마다 `save_root/<키>.pid` 에 자기 pid, 멈춤 요청까지 기다려 `Key_Stopped`. `LIMIT` 초 지나면 성공
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from typing import Any
 
 from python_toolbox.config import CONFIGS, Config
 from python_toolbox.constant import Code, Result
-from python_toolbox.flow import Job_Error, Run_Code
+from python_toolbox.flow import Job_Error, Key_Stopped, Run_Code
 from python_toolbox.flow.job import JOBS, Job, Job_Config
 from python_toolbox.schema import Data_Schema
 
@@ -59,7 +61,7 @@ class Segment(Job):
     STATE = Region_State
     READS = ("mesh",)
 
-    def Work(self, key: str, state: Any, parent: Any, **values: Any) -> Result:
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
         _model = values.get("model")
         state.labels = [len(state.mesh), _model.patch if _model is not None else 0]
         return Result(Code.OK)
@@ -75,7 +77,7 @@ class Region(Job):
 class Train(Job):
     CONFIG = Test_Job_Config
 
-    def Work(self, key: str, state: Any, parent: Any, **values: Any) -> Result:
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
         _text = f"{self.config.epochs} {values['model'].patch} {values.get('tag', '')}"
         (self.save_root / key / "done.txt").write_text(_text)
         return Result(Code.OK)
@@ -83,7 +85,7 @@ class Train(Job):
 
 @JOBS.Register("coded")
 class Coded(Job):
-    def Work(self, key: str, state: Any, parent: Any, **values: Any) -> Result:
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
         if key == "bad":
             raise Job_Error(Custom_Code.CUSTOM, "custom failure")
         if key == "boom":
@@ -98,7 +100,26 @@ class Pid_Wait(Job):
     #: 키 하나의 잠(초) - 끊기지 않으면 끝나서 test 가 실패로 봄.
     LIMIT = 10.0
 
-    def Work(self, key: str, state: Any, parent: Any, **values: Any) -> Result:
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
         (self.save_root / f"{key}.pid").write_text(str(os.getpid()))
         time.sleep(self.LIMIT)
+        return Result(Code.OK)
+
+
+@JOBS.Register("pid_write")
+class Pid_Write(Job):
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
+        (self.save_root / f"{key}.pid").write_text(str(os.getpid()))
+        return Result(Code.OK)
+
+
+@JOBS.Register("stop_wait")
+class Stop_Wait(Job):
+    #: 멈춤 요청이 안 오면 스스로 끝낼 때까지(초) - 끝나면 test 가 실패로 봄.
+    LIMIT = 10.0
+
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
+        (self.save_root / f"{key}.pid").write_text(str(os.getpid()))
+        if stop.wait(self.LIMIT):
+            raise Key_Stopped()
         return Result(Code.OK)
