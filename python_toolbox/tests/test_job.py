@@ -1,5 +1,6 @@
 """flow - meta 트리로 job 을 지어 멤버로 쥐고, 키마다 state 를 채워 일하고 바뀐 field 를 씀. 하위 job 의 등록 차례와
-결과로 부모 state 덮어쓰기, `READS` 로 부모 state 에서 입력 가져오기, 종료 상태(돌려준 `Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커, CLI.
+결과로 부모 state 덮어쓰기, `READS` 로 부모 state 에서 입력 가져오기, 종료 상태(돌려준 `Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커,
+워커 하나의 프로세스(`isolate`), 멈춤 신호(하위 job 의 `Work`, 워커까지), CLI.
 
 입력 `tests/resource/flow/`
 - `meta.yaml` : `workspace: .`, `save_root: out`, `log`(`DEBUG`, JSON `events.jsonl`), `steps` 셋
@@ -14,14 +15,19 @@ workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김. 저장 바탕�
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
-from support._jobs import Custom_Code, Model_Config, Region_State, Segment
+from support._jobs import Custom_Code, Model_Config, Pid_Write, Region_State, Segment, Stop_Wait
 
 from python_toolbox.constant import Code, Result
-from python_toolbox.flow import LOCK_FILE, Build, Main, Run, Run_Code
+from python_toolbox.flow import LOCK_FILE, Build, Main, Run, Run_Code, Stop_signal
 from python_toolbox.flow.job import Job
 from python_toolbox.output.log import LOG_DIR, Detach
 from python_toolbox.system import File_Lock
@@ -34,6 +40,24 @@ def _State(folder: Path) -> Region_State:
     _state = Region_State()
     _state.Load(folder)
     return _state
+
+
+def _Stop_while_working(
+    run: Callable[[Any], dict[str, Result]], folder: Path, started: list[str], step: str
+) -> dict[str, Result]:
+    """`run(신호)` 를 스레드로 돌리고 `started` 키가 일을 시작하면(`<folder>/<키>.pid`) 신호를 세워 그 결과."""
+    _signal = Stop_signal()
+    _got: dict[str, Result] = {}
+    _thread = threading.Thread(target=lambda: _got.update(run(_signal)))
+    _thread.start()
+    _until = time.monotonic() + Stop_Wait.LIMIT / 2
+    while not all((folder / f"{_k}.pid").is_file() for _k in started):
+        assert time.monotonic() < _until, f"{step}: work did not start"
+        time.sleep(0.05)
+    _signal.set()
+    _thread.join(Stop_Wait.LIMIT / 2)
+    assert not _thread.is_alive(), f"{step}: run did not end on the signal"
+    return _got
 
 
 def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,11 +117,11 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with File_Lock(_out / "group" / "coded" / "ok" / LOCK_FILE):
         assert Run(_coded, ["ok"])["ok"].code == Run_Code.LOCKED, "lock: held key"
 
-    # step : stop - a requested stop skips the keys and reaches the steps, cleared after the run
-    _top.group.stop()
-    assert _coded.stopped, "stop: steps follow"
-    assert Run(_top.group, ["ok"]) == {}, "stop: no key run"
-    assert Run(_top.group, ["ok"])["ok"] == _OK, "stop: cleared"
+    # step : stop - a set signal runs no key, a run without one is not stopped
+    _signal = Stop_signal()
+    _signal.set()
+    assert Run(_top.group, ["ok"], stop=_signal) == {}, "stop: no key run"
+    assert Run(_top.group, ["ok"])["ok"] == _OK, "stop: a run without the signal"
 
     # step : default key - one key of time and config hash
     assert re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{8}", next(iter(Run(_coded)))), "keys: default key"
@@ -106,6 +130,26 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _results = Run(_region.segment, ["a", "b"], workers=2, parent=Region_State(mesh="xy"))
     assert _results == {"a": _OK, "b": _OK}, f"workers: ok {_results}"
     assert _State(_out / "region" / "segment" / "b").labels == [2, 32], "workers: same tree and function configs"
+
+    # step : isolate - one key in a worker process, the caller is not the one that worked
+    _writer = Pid_Write("pid_write", tmp_path, save_root=str(_out), log=None)
+    assert Run(_writer, ["p"], isolate=True) == {"p": _OK}, "isolate: ok"
+    assert int((_out / "pid_write" / "p.pid").read_text()) != os.getpid(), "isolate: worked in another process"
+
+    # step : stop into a step - the same signal reaches the step's Work, the parent ends with the step's state
+    _chain = Job("chain", tmp_path, save_root=str(_out), log=None)
+    _chain.Add_step("waiter", Stop_Wait("chain/waiter", tmp_path, save_root=str(_out), log=None))
+    _got = _Stop_while_working(
+        lambda s: Run(_chain, ["k"], stop=s), _out / "chain" / "waiter", ["k"], "stop step")
+    _stopped = Result(Run_Code.STOPPED, Run_Code.STOPPED.name)
+    assert _got == {"k": Result(Run_Code.STOPPED, f"chain/waiter: {_stopped.reason}")}, f"stop step: {_got}"
+
+    # step : stop with workers - running workers stop, a key not started is left out
+    _waiter = Stop_Wait("stop_wait", tmp_path, save_root=str(_out), log=None)
+    _got = _Stop_while_working(
+        lambda s: Run(_waiter, ["a", "b", "c"], workers=2, stop=s), _out / "stop_wait", ["a", "b"], "stop workers")
+    assert _got == {"a": _stopped, "b": _stopped}, f"stop workers: running keys stopped, pending left out {_got}"
+    assert not (_out / "stop_wait" / "c.pid").exists(), "stop workers: pending key not worked"
 
     # step : CLI - named top steps, exit code is the number of not-ok key results
     assert Main([_file, "train", "steps.train.meta.tag=cli"]) == 0, "cli: ok"
