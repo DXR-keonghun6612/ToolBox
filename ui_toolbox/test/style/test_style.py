@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtGui import QColor, QPalette
 
-from ui_toolbox.page import Base, Palette, Tokens
-from ui_toolbox.page._style import TOKENS
+from ui_toolbox.style._style import TOKENS, Base, Palette, Tokens
 
 
 def test_style_flow():

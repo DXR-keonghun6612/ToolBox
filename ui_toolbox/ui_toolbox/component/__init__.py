@@ -13,16 +13,17 @@ from python_toolbox.registry import Registry
 
 from .control._bool import Bool_check, Bool_toggle
 from .control._choice import Choice_combo, Choice_radio, Choices_check
+from .control._group import Control_group
 from .control._number import Float_slider, Float_spin, Int_slider, Int_spin
 from .control._readout import Readout
 from .control._text import List_text, Path_text, Paths_text, Str_text
 from .editor.raster._editor import Raster_editor
-from .form._line import Line
 from .layout._head import Head
+from .layout._line import Line
 from .layout._section import Section
 from .progress._bar import Progress_bar
-from .table._view import Table_view
-from .tree._view import Tree_view
+from .view.table._view import Table_view
+from .view.tree._view import Tree_view
 
 __all__ = ["REGISTRY", "register"]
 
@@ -44,7 +45,7 @@ for _cls in (Bool_check, Bool_toggle,
              Int_spin, Float_spin, Int_slider, Float_slider,
              Str_text, List_text, Path_text, Paths_text,
              Choice_combo, Choice_radio, Choices_check,
-             Readout,
+             Readout, Control_group,
              Table_view, Tree_view, Progress_bar, Raster_editor,
              Line, Head, Section):
     register(_cls)

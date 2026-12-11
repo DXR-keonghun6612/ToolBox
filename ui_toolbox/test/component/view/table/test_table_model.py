@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QPersistentModelIndex, Qt
 
-from ui_toolbox.component.table._model import Pattern, Table_model
+from ui_toolbox.component.view.table._model import Pattern, Table_model
 
 _COLS = [{"name": "k", "type": "str"},
          {"name": "n", "type": "float", "editable": True},

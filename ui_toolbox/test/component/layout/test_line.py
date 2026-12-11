@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
-from ui_toolbox.component.form._line import KINDS, WIDTHS, Line
+from ui_toolbox.component.layout._line import KINDS, WIDTHS, Line
 
 
 def test_line_flow():

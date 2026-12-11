@@ -12,8 +12,8 @@ from typing import ClassVar
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLayout, QWidget
 
-from ..form._line import Line
 from ._adapter import Adapter
+from ._line import Line
 
 __all__ = ["Head", "Head_adapter"]
 

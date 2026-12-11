@@ -1,7 +1,7 @@
 """style 객체 -> QSS. style 객체는 `selector -> 속성 맵`.
 
 - 덮기 - 받은 것 위에 node 의 것, 같은 selector 의 같은 속성은 node 의 것
-- selector 의 맨 이름이 node key 면 `#key`. node key 이면서 클래스 이름이면 실패
+- selector 의 맨 이름이 node key 면 `#key`
 """
 
 from __future__ import annotations
@@ -9,9 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ._make import Is_class
-
-__all__ = ["Cascade", "Sheet"]
+__all__ = ["Cascade", "Key_names", "Sheet"]
 
 #: style selector 의 맨 이름.
 _NAME = re.compile(r"[^\W\d]\w*")
@@ -33,22 +31,11 @@ def Cascade(up: dict, own: Any, where: str) -> dict:
     return _out
 
 
-def _simple(piece: str, keys: set[str]) -> str:
-    """단순 selector 하나 - 맨 이름이 node key 면 `#key`.
+def _split(text: str) -> list[str]:
+    """selector 글자 -> `[단순 selector, 가르는 글자, 단순 selector, ...]`.
 
-    Raises:
-        KeyError: 맨 이름이 node key 이면서 클래스 이름일 때.
+    공백, `,`, `>`, `+`, `~` 로 가름. `[]`, `()`, 따옴표 안은 안 가름.
     """
-    _m = _NAME.match(piece)
-    if _m is None or _m.group() not in keys:
-        return piece
-    if Is_class(_m.group()):
-        raise KeyError(f"style selector {_m.group()!r} is both a node key and a class name")
-    return "#" + piece
-
-
-def _selector(text: str, keys: set[str]) -> str:
-    """selector 글자 - 공백, `,`, `>`, `+`, `~` 로 갈린 단순 selector 마다 `_simple`. `[]`, `()`, 따옴표 안은 안 가름."""
     _out: list[str] = []
     _piece = ""
     _depth = 0
@@ -63,20 +50,28 @@ def _selector(text: str, keys: set[str]) -> str:
         elif _ch in "])":
             _depth -= 1
         elif _depth == 0 and (_ch.isspace() or _ch in ",>+~"):
-            _out += [_simple(_piece, keys), _ch]
+            _out += [_piece, _ch]
             _piece = ""
             continue
         _piece += _ch
-    _out.append(_simple(_piece, keys))
-    return "".join(_out)
+    _out.append(_piece)
+    return _out
+
+
+def _key_name(piece: str, keys: set[str]) -> str | None:
+    """단순 selector 의 맨 이름이 node key 면 그 이름."""
+    _m = _NAME.match(piece)
+    return _m.group() if _m is not None and _m.group() in keys else None
+
+
+def Key_names(style: dict, keys: set[str]) -> set[str]:
+    """style 의 selector 에서 node key 로 쓰인 맨 이름."""
+    return {_n for _sel in style for _p in _split(_sel)[::2] if (_n := _key_name(_p, keys)) is not None}
 
 
 def Sheet(style: dict, keys: set[str]) -> str:
-    """style 객체 -> QSS. 맨 이름이 `keys` 에 있으면 `#key`.
-
-    Raises:
-        KeyError: selector 의 맨 이름이 node key 이면서 클래스 이름일 때.
-    """
+    """style 객체 -> QSS. 단순 selector 의 맨 이름이 `keys` 에 있으면 `#key`."""
     return "\n".join(
-        f"{_selector(_sel, keys)} {{ {' '.join(f'{_k}: {_v};' for _k, _v in _props.items())} }}"
+        f"{''.join(_p if _i % 2 else ('#' + _p if _key_name(_p, keys) else _p) for _i, _p in enumerate(_split(_sel)))}"
+        f" {{ {' '.join(f'{_k}: {_v};' for _k, _v in _props.items())} }}"
         for _sel, _props in style.items())

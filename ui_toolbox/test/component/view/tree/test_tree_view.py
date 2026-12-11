@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from ui_toolbox.component.tree._view import Tree_view
+from ui_toolbox.component.view.tree._view import Tree_view
 
 _DOC = {"obj_id": 12,
         "classification": {"class_name": "bolt", "deep": {"a": {"b": 1}}},

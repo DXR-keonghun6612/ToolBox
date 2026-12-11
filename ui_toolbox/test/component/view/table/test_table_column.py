@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from ui_toolbox.component.table._column import Blank, Check_columns, Check_value, Order, Text
+from ui_toolbox.component.view.table._column import Blank, Check_columns, Check_value, Order, Text
 
 
 def test_table_column_flow():

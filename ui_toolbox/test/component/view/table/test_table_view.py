@@ -11,8 +11,8 @@ from unittest import mock
 import pytest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from ui_toolbox.component.table._export import Column_pick
-from ui_toolbox.component.table._view import Table_view
+from ui_toolbox.component.view.table._export import Column_pick
+from ui_toolbox.component.view.table._view import Table_view
 
 def _idle() -> None:
     """미뤄 둔 Qt 일을 다 돌림 - 내용 맞춤 뒤 비율 칸 맞추기."""

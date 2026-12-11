@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from python_toolbox.config import Config, Config_Space
 from python_toolbox.file import Write_to
 
-from .page import Palette, Tokens
+from .style._style import Palette, Tokens
 
 __all__ = ["Load_app_config", "Run"]
 

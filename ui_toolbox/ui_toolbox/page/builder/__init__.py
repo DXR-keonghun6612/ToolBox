@@ -45,13 +45,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget
 
 from ...component.layout._adapter import Adapter
-from ._make import Adapter_of, Find, Find_at, Install, Make, Make_menu, Make_window
+from ...style._sheet import Cascade, Key_names, Sheet
+from ._make import Adapter_of, Find, Find_at, Install, Is_class, Make, Make_menu, Make_window
 from ._names import Check_regions, Names
 from ._node import FIELDS, ROOT, Action, Node, Read_node
 from ._place import Bar, Put
-from ._sheet import Cascade, Sheet
 
-__all__ = ["FIELDS", "Fill", "Find", "Names", "Node", "Sheet"]
+__all__ = ["FIELDS", "Fill", "Find", "Names", "Node"]
 
 
 def _attach(owner: object, key: str, value: object, where: str) -> None:
@@ -174,9 +174,13 @@ class _Build:
         """다 지은 뒤 - 영역 이름을 검사하고 시트를 걺. 모든 key 를 안 뒤라 둘 다 여기서.
 
         Raises:
-            KeyError: `Check_regions` 와 같음.
+            KeyError: `Check_regions` 와 같음. style selector 의 맨 이름이 node key 이면서 클래스 이름일 때.
         """
         Check_regions(self.checks)
+        for _w, _style in self.sheets:
+            for _name in sorted(Key_names(_style, self.keys)):
+                if Is_class(_name):
+                    raise KeyError(f"style selector {_name!r} is both a node key and a class name")
         for _w, _style in self.sheets:
             _w.setStyleSheet(Sheet(_style, self.keys))
 
