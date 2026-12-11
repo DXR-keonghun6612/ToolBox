@@ -1,6 +1,6 @@
 """node - config dict 를 `Node` 로 읽는 흐름. 재귀 자식, items 파일, link, action, 실패 갈래. 위젯을 안 지음.
 
-입력 `test/resource/page/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
+입력 `test/resource/builder/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
 """
 
 from __future__ import annotations
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from ui_toolbox.page.builder._node import Action, Node, Read_node
+from ui_toolbox.builder._node import Action, Node, Read_node
 
-_RESOURCE = Path(__file__).parents[1] / "resource" / "page"
+_RESOURCE = Path(__file__).parents[1] / "resource" / "builder"
 
 _CONFIG = {
     "title": "Records",

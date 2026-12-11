@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtWidgets import QWidget
 
 from ui_toolbox.component.control._group import Control_group
-from ui_toolbox.page import Fill
+from ui_toolbox.builder import Fill
 
 _CONFIG = {"class": "qt_QVBoxLayout", "items": {"form": {"class": "Control_group", "items": {
     "max_deg": {"class": "Float_spin", "title": "UV 각도(deg)", "args": {"min": 0.0, "max": 90.0, "default": 30.0}},

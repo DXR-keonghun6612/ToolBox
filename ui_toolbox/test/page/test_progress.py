@@ -13,8 +13,9 @@ import pytest
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QWidget
 
-from ui_toolbox.page import Fill, Progress_popup
-from ui_toolbox.task._record import Record_Handler
+from ui_toolbox.builder import Fill
+from ui_toolbox.page._progress import Progress_popup
+from ui_toolbox.page.task._record import Record_Handler
 
 
 def _wait(ready, ms: int = 2000) -> None:

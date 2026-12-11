@@ -1,7 +1,7 @@
 """build - config 를 읽어 짓고 놓는 흐름. 배치, 묶음과 경로 찾기, link, action, items 파일, 영역 이름, style, 짓는 차례,
 실패 갈래.
 
-입력 `test/resource/page/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
+입력 `test/resource/builder/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ from PySide6.QtWidgets import QSplitter, QTabWidget, QWidget
 
 from ui_toolbox.component import Section, Table_view, Tree_view, register
 from ui_toolbox.component.layout._adapter import Adapter
-from ui_toolbox.page import Fill, Popup
+from ui_toolbox.builder import Fill
+from ui_toolbox.page._popup import Popup
 
-_RESOURCE = Path(__file__).parents[1] / "resource" / "page"
+_RESOURCE = Path(__file__).parents[1] / "resource" / "builder"
 
 _TABLE = {"class": "Table_view", "args": {"columns": [{"name": "k", "type": "str", "open": "detail"}], "open": "pick"}}
 

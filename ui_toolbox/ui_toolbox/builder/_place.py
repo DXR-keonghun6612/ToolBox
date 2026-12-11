@@ -11,8 +11,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMenuBar, QSplitter, QToolButton, QWidget
 
-from ...component.layout._adapter import Adapter
-from ...component.layout._section import Section
+from ..component.layout._adapter import Adapter
+from ..component.layout._section import Section
 from ._make import At
 from ._qt import Box_adapter, Splitter_adapter
 

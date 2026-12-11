@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QTabWidget, QToolButton, QWidget
 
-from ui_toolbox.page import Fill
+from ui_toolbox.builder import Fill
 
 _LABEL = {"class": "qt_QLabel"}
 _SECTION = {"class": "Section", "items": {"text": _LABEL}}

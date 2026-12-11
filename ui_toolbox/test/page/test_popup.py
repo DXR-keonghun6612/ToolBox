@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from PySide6.QtWidgets import QDialogButtonBox
 
-from ui_toolbox.page import Popup
+from ui_toolbox.page._popup import Popup
 
 
 def test_popup_flow():

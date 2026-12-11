@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ...component.layout._adapter import Adapter
+from ..component.layout._adapter import Adapter
 
 __all__ = ["Box_adapter", "Layout_adapter", "Splitter_adapter", "TABLE"]
 

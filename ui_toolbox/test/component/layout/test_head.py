@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QPushButton, QWidget
 
 from ui_toolbox.component.layout._line import Line
 from ui_toolbox.component.layout._head import Head
-from ui_toolbox.page import Fill
+from ui_toolbox.builder import Fill
 
 
 def test_head_flow():

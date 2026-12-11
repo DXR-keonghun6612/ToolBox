@@ -4,8 +4,8 @@ Qt 부품 - 값의 뜻을 모르는 component 와, config 로 그것을 짓고 �
 
 ## 구조
 
-형식(표현 구조 - `component/`, `page/`, `style/`) / 기능(보이지 않는 동작 - `task/`). `component/`, `style/` <- `page/` <- `app`.
-`task/` 는 형식을 모름. 아래는 위를 모름. `page/` 안은 `builder/` <- `_main`. 화살표는 직접 import.
+`component/`, `style/` <- `page/` <- `builder/`. `page/` 는 config 를 모르는 기본 틀과 일 돌리기(`task/` - 위젯을 모름),
+`builder/` 는 yaml 로 짓는 엔진(`_` 파일)과 지어 둔 page(폴더). 아래는 위를 모름. 화살표는 직접 import.
 
 ```mermaid
 graph RL
@@ -18,30 +18,34 @@ graph RL
         tokens["<b>_style.py</b><br/>Tokens, Palette, Base"]
         sheet["<b>_sheet.py</b><br/>Cascade, Sheet"]
     end
-    subgraph builder [page/builder/]
-        fill["<b>__init__.py</b><br/>Fill"]
-        make["<b>_node _make _qt _place _names</b>"]
-    end
     subgraph page [page/]
         main["<b>_main.py</b><br/>Main"]
         popup["<b>_popup.py</b><br/>Popup"]
         progress["<b>_progress.py</b><br/>Progress_popup"]
     end
-    subgraph task [task/]
+    subgraph task [page/task/]
         record["<b>_record.py</b><br/>Record_Handler"]
         receive["<b>_progress.py</b><br/>Progress"]
+        runner["<b>_run.py</b><br/>Runner"]
+    end
+    subgraph builder [builder/]
+        fill["<b>__init__.py</b><br/>Fill"]
+        make["<b>_node _make _qt _place _names</b>"]
+        main_page["<b>main/_page.py</b><br/>Main_page"]
     end
     app["<b>app.py</b><br/>Run, Load_app_config"]
     reg --> parts
     reg --> layout
+    progress --> popup
+    runner -->|시작, 끝| receive
     make -->|이름 -> 클래스| reg
     make -->|link 의 창| popup
     make -->|link 의 창| progress
-    progress --> popup
     fill --> make
     fill -->|덮기, QSS| sheet
-    main -->|config 채우기| fill
-    main -->|공통 style| tokens
+    main_page -->|틀| main
+    main_page -->|config 채우기| fill
+    main_page -->|공통 style| tokens
     app -->|palette| tokens
 ```
 
@@ -60,7 +64,9 @@ graph RL
 - container 는 접근 범위 - 부모는 자식을 앎, 자식은 부모, 형제를 모름
 - 독립 창 없음 - root main 하나, 나머지는 popup
 - component 는 영역 열기 신호(`open_requested`)만 - 영역 이름은 config, 지을 때 검사
-- 진행 화면은 받는 자리와 신호만 - job, 스레드는 소비처
+- 진행 화면은 받는 자리와 신호만 - job 은 소비처
+- page 의 기본 틀(`Main`, `Popup`)은 config 를 모름 - yaml 로 채우는 것은 `builder/`
+- 일 돌리기(`page/task/`)는 위젯을 모름 - 기능은 page 가 멤버 객체로 쥠
 
 ## 기반
 
@@ -70,10 +76,12 @@ graph RL
 | control 이름 셋 | 계약 - `value`, `set_value`(신호 없음), `value_changed` | control, `Control_group` |
 | `Control_group` | 묶음 - 안의 control 값을 `{key: 값}` 으로. key 는 설정의 field 이름 | config 의 입력 칸 묶음 |
 | `Progress` | 기능 - 진행 받기. 어느 스레드에서나 받아 보일 것을 신호로 | 진행 화면의 조합 |
+| `Runner` | 부모 - 일을 작업 스레드에서. `work`, `stop`, `busy`, `finished`, 끝 요약은 `Summary` override | 소비처 작업 실행 |
 | `regions()` | 계약 - `open_requested` 가 낼 영역 이름 | `Table_view`, `Tree_view` |
 | `Adapter` | 부모 - 자식을 받는 component | `Head`, `Section`, Qt 상자 |
 | `Editor_base` | 부모 - 도구 선언, 툴바 | `Raster_editor` |
-| `Main` | 부모 - root page | 소비처 page |
+| `Main` | 부모 - root 창, 닫힐 때 멈출 것(`on_close`). config 를 모름 | `Main_page` |
+| `Main_page` | 부모 - yaml 로 채운 main, 묶음과 `find`, 공통 style | 소비처 root page |
 | `Popup` | 부모 - `body` + 확인 / 취소 | `link`, `Progress_popup` |
 | `Progress_popup` | 부모 - 받는 자리 `begin`, `report`, `record`, `end`, 신호 `stop_requested`, `ended` | 소비처 작업 실행 |
 | `Record_Handler` | logging handler - 기록을 `record` 로 | 소비처 작업 logger |

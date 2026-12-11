@@ -9,7 +9,7 @@ import pytest
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from ui_toolbox.component.layout._section import Section
-from ui_toolbox.page import Fill
+from ui_toolbox.builder import Fill
 
 
 def test_section_flow():

@@ -10,7 +10,7 @@ import threading
 import pytest
 from PySide6.QtTest import QTest
 
-from ui_toolbox.task._progress import Progress
+from ui_toolbox.page.task._progress import Progress
 
 
 def _wait(ready, ms: int = 2000) -> None:

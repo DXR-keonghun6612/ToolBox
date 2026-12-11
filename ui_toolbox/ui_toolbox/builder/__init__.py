@@ -1,7 +1,7 @@
 """builder - config node 를 읽어 짓고 놓는 차례만 앎. 읽기는 `_node`, 찾기와 짓기는 `_make`, Qt 상자의 adapter 는 `_qt`,
 놓기와 접기는 `_place`, 묶음은 `_names`, style 은 `_sheet`. Qt 클래스 이름을 모름.
 
-page 구성(`Main`)이 `Fill` 을 씀.
+yaml 로 채운 page(`main/` 등)가 `Fill` 을 씀.
 
 node
 - 칸은 여덟 - `title`, `class`, `args`, `place`, `items`, `link`, `action`, `style`. 모르는 칸은 실패
@@ -44,8 +44,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget
 
-from ...component.layout._adapter import Adapter
-from ...style._sheet import Cascade, Key_names, Sheet
+from ..component.layout._adapter import Adapter
+from ..style._sheet import Cascade, Key_names, Sheet
 from ._make import Adapter_of, Find, Find_at, Install, Is_class, Make, Make_menu, Make_window
 from ._names import Check_regions, Names
 from ._node import FIELDS, ROOT, Action, Node, Read_node

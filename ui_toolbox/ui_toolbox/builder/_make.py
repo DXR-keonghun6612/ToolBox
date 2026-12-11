@@ -15,10 +15,10 @@ from PySide6 import QtWidgets
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMenu, QVBoxLayout, QWidget
 
-from ... import component
-from ...component.layout._adapter import Adapter
-from .._popup import Popup
-from .._progress import Progress_popup
+from .. import component
+from ..component.layout._adapter import Adapter
+from ..page._popup import Popup
+from ..page._progress import Progress_popup
 from ._node import Action
 from ._qt import TABLE, Layout_adapter
 
