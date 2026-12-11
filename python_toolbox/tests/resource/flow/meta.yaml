@@ -1,0 +1,19 @@
+workspace: .
+save_root: out
+log:
+  level: DEBUG
+  output:
+    - format: json
+      to: events.jsonl
+steps:
+  train: file@./train.yaml
+  region:
+    steps:
+      segment:
+        log: null
+        meta:
+          model: file@./model.yaml
+  group:
+    steps:
+      coded:
+        log: null

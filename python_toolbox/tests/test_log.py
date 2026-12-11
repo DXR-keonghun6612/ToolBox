@@ -9,7 +9,7 @@ import logging
 
 import pytest
 
-from python_toolbox.run.log import Attach, Begin_run, Detach, Log_Config, Log_Output
+from python_toolbox.output.log import Attach, Begin_run, Detach, Log_Config, Log_Output
 
 
 def _Lines(path) -> list[str]:
@@ -44,11 +44,12 @@ def test_log_flow(tmp_path, capsys):
     assert [_e["level"] for _e in _events] == ["WARNING", "DEBUG"], "jsonl: same records, structured"
 
     _metrics = [json.loads(_l) for _l in _Lines(tmp_path / "metrics.jsonl")]
-    assert len(_metrics) == 1 and _metrics[0]["step"] == 100 and _metrics[0]["loss"] == 0.31, \
-        "jsonl: extra fields as keys, metric declaration only"
+    assert len(_metrics) == 1, "jsonl: metric declaration only"
+    assert (_metrics[0]["step"], _metrics[0]["loss"]) == (100, 0.31), "jsonl: extra fields as keys"
     _out = capsys.readouterr()
     assert json.loads(_out.out.strip())["step"] == 100, "stdout: json lines stream"
-    assert "shown by root" in _out.err and "batch" not in _out.err, "stderr: root text, train not shown there"
+    assert "shown by root" in _out.err, "stderr: root text"
+    assert "batch" not in _out.err, "stderr: train not shown there"
 
     # step : bad declarations fail before anything changes
     with pytest.raises(ValueError):
@@ -73,7 +74,8 @@ def test_log_flow(tmp_path, capsys):
     Attach("", Log_Config(level="INFO", output=[_Out("text", "run.log")]), tmp_path)
     logging.getLogger("train").info("after reset")
     _text = _Lines(tmp_path / "run.log")
-    assert _text[-1].endswith("INFO train - after reset") and _text.count(_text[-1]) == 1, "reset: one line, to root"
+    assert _text[-1].endswith("INFO train - after reset"), "reset: detached logger goes to root"
+    assert _text.count(_text[-1]) == 1, "reset: one line, not doubled"
 
     for _name in ("", "metric", "timed"):
         Detach(_name)

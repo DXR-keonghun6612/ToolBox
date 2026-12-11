@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "pyyaml",
-    "python-dateutil",
+    "tqdm",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +32,9 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
 
 [tool.setuptools.packages.find]
 include = ["python_toolbox*"]

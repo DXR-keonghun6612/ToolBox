@@ -1,140 +1,125 @@
-"""Job - 이름, 바탕 경로, 작업 구성 칸(저장 바탕 포함)으로 지어지며 job 자리, 저장 위치를 정하고, `Run(**기능 설정)` 이 자리를 만들고
-기록을 건 뒤 Work 를 돌려 `{이름: (코드, 내용)}` 를 돌려줌. 코드는 `Code`, 이어 붙인 enum 의 코드는 `Fail`, `Job_Error` 로 매김.
+"""flow - meta 트리로 job 을 지어 멤버로 쥐고, 키마다 state 를 채워 일하고 바뀐 field 를 씀. 하위 job 의 등록 차례와
+결과로 부모 state 덮어쓰기, `READS` 로 부모 state 에서 입력 가져오기, 종료 상태(돌려준 `Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커, CLI.
 
-입력 파일 없음. 바탕 경로는 케이스마다 빈 폴더(`tmp_path`), 기록은 pytest 의 `caplog` 와 job 이 쓴 파일.
+입력 `tests/resource/flow/`
+- `meta.yaml` : `workspace: .`, `save_root: out`, `log`(`DEBUG`, JSON `events.jsonl`), `steps` 셋
+  - `train` : `file@./train.yaml` - 등록한 job, 설정 `test_job`(`epochs: 3`), 기능 설정 `model`, 단순한 값 `tag`
+  - `region` : 등록한 job - 선언한 하위 job `segment` 에 기능 설정 `model`
+  - `group` : 등록 안 한 이름 - 하위 job(`coded`)만 도는 job
+- `model.yaml` : `test_model` - `patch: 32`, `depth: 50`
+job, state 는 `tests/support/_jobs.py` - 워커가 다시 import 함.
+
+workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김. 저장 바탕은 `out/`, 키 state 는 `out/<경로>/<키>/`.
 """
 from __future__ import annotations
 
 import json
-import logging
-from dataclasses import dataclass
-from enum import IntEnum
+import re
 from pathlib import Path
-from typing import Any
 
 import pytest
+from support._jobs import Custom_Code, Model_Config, Region_State, Segment
 
-from python_toolbox.config import Base_Config
-from python_toolbox.run.job import Code, Job, Job_Error
-from python_toolbox.run.log import LOG_DIR, Attach, Detach, Log_Config, Log_Output
+from python_toolbox.constant import Code, Result
+from python_toolbox.flow import LOCK_FILE, Build, Main, Run, Run_Code
+from python_toolbox.flow.job import Job
+from python_toolbox.output.log import LOG_DIR, Detach
+from python_toolbox.system import File_Lock
 
-
-@dataclass
-class _Model_Config(Base_Config):
-    patch: int = 32
-
-
-class _Quiet(Job):
-    def Work(self, **kw_function_configs: Any) -> None:
-        self.log.info("working")
-        _text = f"{kw_function_configs['model'].patch} {kw_function_configs.get('tag', '')}"
-        (self.save_root / "patch.txt").write_text(_text)
+_RES = Path(__file__).parent / "resource" / "flow"
+_OK = Result(Code.OK)
 
 
-class _Reports_error(Job):
-    def Work(self, **kw_function_configs: Any) -> None:
-        self.log.getChild("loader").error("broken sample")
+def _State(folder: Path) -> Region_State:
+    _state = Region_State()
+    _state.Load(folder)
+    return _state
 
 
-class _Raises(Job):
-    def Work(self, **kw_function_configs: Any) -> None:
-        raise RuntimeError("boom")
+def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    _file = str(_RES / "meta.yaml")
+    _out = tmp_path / "out"
 
+    # step : build - the tree as members in meta order, classes by declaration, by name, or plain
+    _top = Build(_file, ["steps.train.meta.model.patch=64"])
+    _steps = [_s.name for _s in _top.steps]
+    assert _top.save_root == _out, "build: save root under the workspace"
+    assert _steps == ["train", "region", "group"], "build: top steps in meta order"
+    _region = _top.region
+    assert type(_region.segment) is Segment, "build: declared step class"
+    assert _region.segment.save_root == _out / "region" / "segment", "build: place by the tree path"
+    assert _region.segment.log.name == "job.region.segment", "build: logger under the parent"
+    assert type(_top.group) is Job, "build: plain group for a name not registered"
+    assert _top.group.coded.name == "group/coded", "build: step under the group"
+    _model = _top.train.functions["model"]
+    assert type(_model) is Model_Config, "build: function config by config_type"
+    assert _model.patch == 64, "build: function config overridden"
 
-class _Own_code(IntEnum):
-    LIGHT = max(Code) + 1
-    HEAVY = max(Code) + 2
+    # step : a leaf - its key folder, function configs and plain values reach Work
+    assert Run(_top.train, ["k"]) == {"k": _OK}, "leaf: ok"
+    assert (_out / "train" / "k" / "done.txt").read_text() == "3 64 v1", "leaf: values reached Work"
 
+    # step : a step alone - takes the read field from the parent state, writes changed fields
+    assert Run(_region.segment, ["P1"], parent=Region_State(mesh="abc")) == {"P1": _OK}, "step: ok"
+    _saved = _State(_out / "region" / "segment" / "P1")
+    assert (_saved.mesh, _saved.labels) == ("abc", [3, 32]), "step: taken field and result saved"
 
-class _Coded(Job):
-    """`Fail` 로 `LIGHT`, 이어 `HEAVY` 의 `Job_Error` - 큰 코드로 끝남."""
+    # step : the parent - steps in registered order on the parent state, a done step's state overwrites the parent's
+    Region_State(mesh="abcd").Save(_out / "region" / "P2")
+    assert Run(_region, ["P2"]) == {"P2": _OK}, "parent: ok"
+    assert _State(_out / "region" / "segment" / "P2").labels == [4, 32], "parent: step got the parent state"
+    assert _State(_out / "region" / "P2").labels == [4, 32], "parent: step result written into the parent state"
+    assert _State(_out / "region" / "P1").labels == [], "parent: a step run alone leaves the parent alone"
 
-    def Work(self, **kw_function_configs: Any) -> None:
-        self.Fail(_Own_code.LIGHT, "light point")
-        raise Job_Error(_Own_code.HEAVY, "heavy point")
+    # step : run the top - its steps in order for one key; own record under the top workspace
+    assert Run(_top, ["all"]) == {"all": _OK}, "top: ok"
+    _events = [json.loads(_l) for _l in (tmp_path / LOG_DIR / "events.jsonl").read_text().splitlines()]
+    _own = [_e for _e in _events if _e["name"] == "job"]
+    assert any(_e["message"] == "key ended" for _e in _own), "top: own record"
+    assert (_out.parent / "train" / LOG_DIR).is_dir(), "top: a step with its own log declaration records in its place"
 
+    # step : end states - returned Result, Job_Error from deep, any other error is FAILED, a step's is the parent's
+    _coded = _top.group.coded
+    _results = Run(_coded, ["ok", "bad", "warn", "boom"])
+    assert _results["ok"] == _OK, "end: ok"
+    assert _results["bad"] == Result(Custom_Code.CUSTOM, "custom failure"), "end: own code by Job_Error"
+    assert _results["warn"] == Result(Custom_Code.CUSTOM, "returned failure"), "end: returned state"
+    assert _results["boom"].code == Code.FAILED, "end: other error is FAILED"
+    assert "ValueError: boom" in _results["boom"].reason, "end: error in the reason"
+    assert Run(_top.group, ["bad"])["bad"].code == Custom_Code.CUSTOM, "end: a step failure is the parent's"
 
-class _Stops(Job):
-    def Work(self, **kw_function_configs: Any) -> None:
-        self.stop()
+    # step : lock - the same (job, key) held elsewhere is LOCKED
+    with File_Lock(_out / "group" / "coded" / "ok" / LOCK_FILE):
+        assert Run(_coded, ["ok"])["ok"].code == Run_Code.LOCKED, "lock: held key"
 
+    # step : stop - a requested stop skips the keys and reaches the steps, cleared after the run
+    _top.group.stop()
+    assert _coded.stopped, "stop: steps follow"
+    assert Run(_top.group, ["ok"]) == {}, "stop: no key run"
+    assert Run(_top.group, ["ok"])["ok"] == _OK, "stop: cleared"
 
-class _Elsewhere(Job):
-    """저장 위치를 `<바탕 경로>/shared` 로 - 이름 폴더 없음."""
+    # step : default key - one key of time and config hash
+    assert re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{8}", next(iter(Run(_coded)))), "keys: default key"
 
-    def Locate_save_root(self):
-        return Path(self.config.workspace) / "shared"
+    # step : workers - keys split to worker processes rebuilt from the same meta, state written by each
+    _results = Run(_region.segment, ["a", "b"], workers=2, parent=Region_State(mesh="xy"))
+    assert _results == {"a": _OK, "b": _OK}, f"workers: ok {_results}"
+    assert _State(_out / "region" / "segment" / "b").labels == [2, 32], "workers: same tree and function configs"
 
+    # step : CLI - named top steps, exit code is the number of not-ok key results
+    assert Main([_file, "train", "steps.train.meta.tag=cli"]) == 0, "cli: ok"
+    with pytest.raises(ValueError):
+        Main([])
 
-def test_job_flow(tmp_path, caplog):
-    caplog.set_level(logging.INFO)
-    _model = {"model": _Model_Config()}
-
-    # step : build - base path must be there; job place <base>/<name>, save location <save_root>/<name>, cache under the
-    #        job place - none made yet; function configs are not taken
-    _save = str(tmp_path / "out")
-    _job = _Quiet("quiet", tmp_path, save_root=_save)
-    assert _job.workspace == tmp_path / "quiet", "build: job place under the base path"
-    assert _job.save_root == tmp_path / "out" / "quiet", "build: save location under the save base"
-    assert _job.cache_root == tmp_path / "quiet" / ".cache", "build: cache under the job place"
-    assert not _job.workspace.exists() and not _job.save_root.exists(), "build: nothing made at build"
+    # step : broken - no source, empty or missing workspace, an unknown leaf name
+    with pytest.raises(ValueError):
+        Build()
+    with pytest.raises(ValueError):
+        Build(meta={"steps": {}})
     with pytest.raises(FileNotFoundError):
-        _Quiet("quiet", tmp_path / "nowhere", save_root=_save)
-        pytest.fail("build: base path not there")
-    with pytest.raises(ValueError):
-        _Quiet("quiet", tmp_path)
-        pytest.fail("build: empty save_root")
-    with pytest.raises(ValueError):
-        _Quiet("quiet", tmp_path, save_root=_save, meta={"model": {}})
-        pytest.fail("build: function configs given to the job")
-    with pytest.raises(TypeError):
-        _Quiet("quiet", tmp_path, save_root=_save, epochs=3)
-        pytest.fail("build: unknown field")
+        Build(meta={"workspace": str(tmp_path / "nowhere")})
+    with pytest.raises(KeyError):
+        Build(_file, ["steps.ghost.epochs=1"])
 
-    # step : a job that needs another place overrides the location
-    assert _Elsewhere("moved", tmp_path, save_root=_save).save_root == tmp_path / "shared", "override: own location"
-
-    # step : clean work - result keyed by name, save_root made with a warning, configs and plain values reach Work
-    _out = _job.Run(**_model, tag="first")
-    assert _out == {"quiet": (Code.OK, "Done")}, "ok: name -> (0, Done)"
-    assert (_job.save_root / "patch.txt").read_text() == "32 first", "ok: Work got a config and a plain value"
-    assert any(_r.getMessage() == "save root made" and _r.levelno == logging.WARNING for _r in caplog.records), \
-        "ok: made save_root warned"
-    _summary = caplog.records[-1]
-    assert _summary.name == "job.quiet" and _summary.code == Code.OK and _summary.errors == 0, "ok: summary fields"
-    assert any(_r.getMessage() == "work started" and _r.started for _r in caplog.records), "ok: start time recorded"
-
-    # step : an existing save_root - used as is, no warning
-    caplog.clear()
-    assert _job.Run(**_model)["quiet"][0] == Code.OK, "again: ok"
-    assert not any(_r.getMessage() == "save root made" for _r in caplog.records), "again: no warning"
-
-    # step : an error record fails with the failed code - also from a child logger with its own declaration
-    _out_dir = _save
-    assert _Reports_error("err", tmp_path, save_root=_out_dir).Run()["err"][0] == Code.FAILED, "error record: failed code"
-    Attach("job.err2.loader", Log_Config(output=[Log_Output(format="text", to="loader.log")]), tmp_path)
-    assert _Reports_error("err2", tmp_path, save_root=_out_dir).Run()["err2"][0] == Code.FAILED, \
-        "error record: declared child counted"
-    Detach("job.err2.loader")
-
-    # step : an exception is logged, not raised, and fails
-    assert _Raises("raise", tmp_path, save_root=_out_dir).Run()["raise"][0] == Code.FAILED, "exception: failed code"
-    assert any(_r.exc_info and _r.levelno == logging.ERROR for _r in caplog.records), "exception: logged with trace"
-
-    # step : codes set by fail and Job_Error - the larger one, its name as the content; cleared on the next run
-    _coded = _Coded("coded", tmp_path, save_root=_out_dir)
-    _code, _content = _coded.Run()["coded"]
-    assert _code == _Own_code.HEAVY and _content == "HEAVY - 2 error records", f"coded: larger code {_code} {_content}"
-    assert _coded.code == _Own_code.HEAVY, "coded: kept on the job"
-    assert _job.Run(**_model)["quiet"] == (Code.OK, "Done") and _job.code == Code.OK, "coded: another job unaffected"
-
-    # step : a stop request ends with the stopped code
-    _code, _content = _Stops("stop", tmp_path, save_root=_out_dir).Run()["stop"]
-    assert _code == Code.STOPPED and _content == "STOPPED", "stop: stopped code"
-
-    # step : own declaration - records go to its own file under the workspace log dir, detached after the run
-    _logged = {"output": [{"format": "json", "to": "quiet.jsonl"}]}
-    _Quiet("own", tmp_path, save_root=_save, log=_logged).Run(**_model)
-    _lines = [json.loads(_l) for _l in (tmp_path / "own" / LOG_DIR / "quiet.jsonl").read_text().splitlines()]
-    assert [_l["message"] for _l in _lines] == ["work started", "job workspace made", "save root made", "working",
-                                                "work done"], "own log: every record, under the job place"
+    Detach("job")

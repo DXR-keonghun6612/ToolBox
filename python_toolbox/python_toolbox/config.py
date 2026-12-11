@@ -1,32 +1,26 @@
-"""설정 - 설정의 부모 `Base_Config`, 설정 클래스 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
+"""설정 - 부모 `Config`, 등록표 `CONFIGS`, meta 를 들고 설정을 짓는 `Config_Space`.
 
-meta 는 중첩 dict 하나 - 처음 dict, root 설정 파일들을 차례로 겹치고 argv 를 덮은 것. 기본값은 채우지 않음, 없는 칸은 dataclass 기본값.
-값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼쳐 그 자리 값을 바꿈.
-파일 지정은 `file@` 경로만 - 이름으로 고르는 묶음(config group) 없음.
-`file@` 상대 경로 - 파일 안은 그 파일의 폴더, 처음 dict 는 생성자의 `folder`, argv 는 cwd.
-경로는 `.` 로 이음, list 안은 경로 없음. `${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴.
-공용 값 자리 없음 - 참조는 다른 설정의 경로를 바로 지목.
-YAML flow list(`[${a}]`) 안의 참조는 `{` 때문에 못 읽음 - block list 나 따옴표로.
-검사는 지을 때 설정 객체가 스스로 - meta 에 넣을 때는 안 봄.
+meta 는 중첩 dict 하나 - 경로는 `.` 로 이음, list 안은 경로 없음.
+값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼침.
+`file@` 상대 경로 - 파일 안은 그 파일의 폴더, 처음 dict 는 `meta_folder`, argv 는 cwd.
+`${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴.
+YAML flow list(`[${a}]`) 안의 참조는 못 읽음 - block list 나 따옴표로.
 """
 from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, fields
-from functools import cache
+from dataclasses import dataclass
 from pathlib import Path
-from types import UnionType
-from typing import Any, ClassVar, TypeVar, Union, get_args, get_origin, get_type_hints
+from typing import Any, ClassVar, TypeVar
 
 import yaml
 
+from .constant import Code
 from .file import Read_from
 from .registry import Registry
 from .schema import Data_Schema
 
-#: 기본 타입 검사 - 칸 타입 -> 받는 값 타입.
-_ACCEPT: dict[type, tuple[type, ...]] = {int: (int,), float: (int, float), str: (str,), bool: (bool,)}
 #: 값 안의 `${경로}` 하나.
 _REF = re.compile(r"\$\{([^${}]+)\}")
 #: 값 자리에서 파일 내용으로 펼치는 접두어.
@@ -36,16 +30,17 @@ CONFIG_PREFIX = "config@"
 
 
 @dataclass
-class Base_Config(Data_Schema):
-    """설정의 부모. 생성 때 칸의 기본 타입을 검사 - 하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
+class Config(Data_Schema):
+    """설정의 부모. 생성 때 `Check` 로 field 타입을 검사.
+
+    하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
 
     Attributes:
         config_type: `CONFIGS` 에서 이 노드의 클래스를 고르는 key.
         object_type: 설정과 함께 저장하는 객체 종류 이름.
 
     Raises:
-        TypeError: `None` 을 안 받는 칸에 `None`. 단순 타입(`int`, `float`, `str`, `bool`, 그 `| None`) 칸의 값 타입이 다름.
-            `float` 칸은 `int` 도, `int` 칸은 `bool` 도 받음.
+        TypeError: `Check` 와 같음.
     """
 
     config_type: str = ""
@@ -53,98 +48,48 @@ class Base_Config(Data_Schema):
     __exclude_extract__: ClassVar[set[str]] = {"config_type", "object_type"}
 
     def __post_init__(self) -> None:
-        for _name, (_type, _optional) in self.Fields().items():
-            _value = getattr(self, _name)
-            if _value is None:
-                if not _optional:
-                    raise TypeError(f"{_name}: got None, field is not optional")
-                continue
-            if _type in _ACCEPT and not isinstance(_value, _ACCEPT[_type]):
-                raise TypeError(f"{_name}: expected {_type.__name__}, got {type(_value).__name__}")
-
-    @classmethod
-    @cache
-    def Fields(cls) -> dict[str, tuple[Any, bool]]:
-        """칸 -> `(실제 타입, None 허용)`. `X | None` 은 `X` 로 벗김, 갈래가 둘 이상이면 annotation 그대로. `Any` 는 None 허용.
-
-        칸 annotation 만 벗김 - list 원소의 `None` 은 자리 값이라 그대로. cache key 는 클래스.
-        """
-        _hints = get_type_hints(cls)
-        _out: dict[str, tuple[Any, bool]] = {}
-        for _f in fields(cls):
-            _hint = _hints[_f.name]
-            if get_origin(_hint) in (Union, UnionType):
-                _args = [_a for _a in get_args(_hint) if _a is not type(None)]
-                _optional = len(_args) < len(get_args(_hint))
-                _out[_f.name] = (_args[0] if len(_args) == 1 else _hint, _optional)
-            else:
-                _out[_f.name] = (_hint, _hint is Any)
-        return _out
+        self.Check()
 
     @classmethod
     def From_dict(cls: type[C_Type], data: Any, at: str = "") -> C_Type:
-        """dict 하나로 지음 - 칸 타입(`X`, `list[X]`, `dict[str, X]`)을 따라 안쪽 설정까지. 설정 아닌 칸은 값 그대로.
+        """`Data_Schema.From_dict` - 클래스는 `config_type` 이 있으면 `CONFIGS` 에서, 없으면 `cls`.
 
-        `config_type` 이 있으면 `CONFIGS` 에서 고름 - `cls` 의 하위여야 함. 없으면 `cls`.
-
-        Args:
-            data: 지을 노드.
-            at: 오류 메시지의 경로.
+        `CONFIGS` 에서 고른 클래스는 `cls` 의 하위여야 함.
 
         Raises:
             KeyError: `config_type` 이 `CONFIGS` 에 없음.
-            TypeError: dict 아님, 고른 클래스가 `cls` 의 하위 아님, 모르는 칸, 칸 값 타입이 다름.
+            TypeError: 고른 클래스가 `cls` 의 하위 아님. 그 밖은 `Data_Schema.From_dict` 와 같음.
         """
-        _where = at or "<root>"
-        if not isinstance(data, dict):
-            raise TypeError(f"{_where}: expected a mapping for {cls.__name__}, got {type(data).__name__}")
-        _key = data.get("config_type")
+        _key = data.get("config_type") if isinstance(data, dict) else None
         _cls = CONFIGS.Get(_key, cls) if _key else cls
-        _fields = _cls.Fields()
-        _kwargs = {
-            _n: Base_Config._Value(_fields[_n][0] if _n in _fields else None, _v, f"{at}.{_n}" if at else _n)
-            for _n, _v in data.items()
-        }
-        try:
-            return _cls(**_kwargs)
-        except TypeError as _e:
-            raise TypeError(f"{_where}: {_e}") from _e
-
-    @staticmethod
-    def _Value(hint: Any, value: Any, at: str) -> Any:
-        """칸 값 하나를 칸 타입에 맞춰 지음 - 설정 칸은 `From_dict`, list, dict 는 원소마다."""
-        if value is None:
-            return None
-        _origin = get_origin(hint)
-        if _origin in (list, dict) and isinstance(value, _origin):
-            _item = get_args(hint)[-1] if get_args(hint) else None
-            if not (isinstance(_item, type) and issubclass(_item, Base_Config)):
-                return value
-            if isinstance(value, list):
-                return [Base_Config._Value(_item, _v, f"{at}[{_i}]") for _i, _v in enumerate(value)]
-            return {_k: Base_Config._Value(_item, _v, f"{at}.{_k}") for _k, _v in value.items()}
-        if isinstance(hint, type) and issubclass(hint, Base_Config):
-            return hint.From_dict(value, at)
-        return value
+        return super(Config, _cls).From_dict(data, at)
 
 
-C_Type = TypeVar("C_Type", bound=Base_Config)
+C_Type = TypeVar("C_Type", bound=Config)
 
 #: 설정 클래스 등록표 - `config_type` 값 -> 클래스. 모든 사용처가 한 표 - key 가 겹치면 등록 때 실패.
-CONFIGS = Registry[type[Base_Config]]("config", Base_Config)
+CONFIGS = Registry[type[Config]]("config", Config)
 
 
 class Config_Space:
-    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음. 참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂."""
+    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음.
 
-    def __init__(self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None) -> None:
+    참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂.
+    기본값은 채우지 않음 - 없는 field 는 지을 때 dataclass 기본값.
+    """
+
+    def __init__(
+        self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None
+    ) -> None:
         """Args:
             meta: 처음 meta - 파일 없이 dict 하나로 지을 때. 펼침은 `Load` 와 같음.
-            meta_folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더. 비면 cwd.
+            meta_folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더.
+                비면 cwd.
         """
         self._meta: dict[str, Any] = {}
         if meta is not None:
-            _Overlay(self._meta, meta, Path(meta_folder) if meta_folder is not None else Path.cwd())
+            _folder = Path(meta_folder) if meta_folder is not None else Path.cwd()
+            _Overlay(self._meta, meta, _folder)
 
     def Load(self, path: str | Path) -> None:
         """root 설정 파일 하나를 meta 에 겹침 - dict 는 안쪽까지, 그 밖은 바꿈. 확장자로 형식을 고름.
@@ -158,8 +103,9 @@ class Config_Space:
         _Overlay(self._meta, _data, Path.cwd())
 
     def Override(self, dotlist: list[str]) -> None:
-        """`경로=값` 들로 차례로 그 자리 값을 바꿈. 값은 YAML 스칼라 규칙(`50` -> int, `true` -> bool). 검사는 지을 때.
+        """`경로=값` 들로 차례로 그 자리 값을 바꿈. 검사는 지을 때.
 
+        값은 YAML 스칼라 규칙(`50` -> int, `true` -> bool).
         중간 dict 는 없으면 만듦. `file@` 의 상대 경로는 cwd 기준.
 
         Raises:
@@ -213,7 +159,9 @@ class Config_Space:
         return _Value(self._At(at), (at,) if at else ())
 
     def Build(self, at: str, expected: type[C_Type]) -> C_Type:
-        """`at` 의 설정 하나를 지음 - 참조를 풀고 `expected.From_dict`. 클래스는 그 노드의 `config_type` - 따로 짓는 노드는 꼭 가짐.
+        """`at` 의 설정 하나를 지음 - 참조를 풀고 `expected.From_dict`.
+
+        클래스는 그 노드의 `config_type` - 따로 짓는 노드는 꼭 가짐.
 
         Args:
             at: 지을 노드의 경로. 비면 meta 전체.
@@ -223,7 +171,7 @@ class Config_Space:
             KeyError, ValueError: `Get` 그대로.
             ValueError: `config_type` 이 빔.
             KeyError: `config_type` 이 `CONFIGS` 에 없음.
-            TypeError: dict 아님, 고른 클래스가 기대의 하위 아님, 모르는 칸, 칸 값 타입이 다름.
+            TypeError: dict 아님, 고른 클래스가 기대의 하위 아님, 모르는 field, field 값 타입이 다름.
         """
         _data = self.Get(at)
         _where = at or "<root>"
@@ -247,9 +195,9 @@ class Config_Space:
         return _node
 
 
-
 def _Overlay(
-    base: dict[str, Any], over: dict[str, Any], folder: Path, seen: frozenset[Path] = frozenset(),
+    base: dict[str, Any], over: dict[str, Any], folder: Path,
+    seen: frozenset[Path] = frozenset(),
 ) -> dict[str, Any]:
     """`over` 를 펼쳐 `base` 에 겹침 - dict 는 안쪽까지, 그 밖(펼친 `file@`, `config@` 포함)은 바꿈.
 
@@ -269,7 +217,10 @@ def _Overlay(
 
 
 def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
-    """값 하나를 펼침 - `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`. dict, list 는 안쪽까지."""
+    """값 하나를 펼침 - dict, list 는 안쪽까지.
+
+    `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`.
+    """
     if isinstance(value, dict):
         return _Overlay({}, value, folder, seen)
     if isinstance(value, list):
@@ -283,10 +234,12 @@ def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
             raise ValueError(f"{_path}: file reference cycle")
         if not _path.is_file():
             raise FileNotFoundError(f"{_path}: config file not found")
-        _ok, _data = Read_from(_path)
-        if not _ok or not isinstance(_data, dict):
-            raise ValueError(f"{_path}: cannot read a mapping")
-        return _Overlay({}, _data, _path.parent, seen | {_path})
+        _got = Read_from(_path)
+        if _got.code != Code.OK:
+            raise ValueError(f"{_path}: cannot read - {_got.code.name}, {_got.reason}")
+        if not isinstance(_got.data, dict):
+            raise ValueError(f"{_path}: not a mapping")
+        return _Overlay({}, _got.data, _path.parent, seen | {_path})
     if value.startswith(CONFIG_PREFIX):
         _name = value[len(CONFIG_PREFIX):]
         CONFIGS.Get(_name)
