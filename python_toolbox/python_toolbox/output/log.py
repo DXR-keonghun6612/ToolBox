@@ -1,6 +1,8 @@
-"""기록 선언 - logger 하나에 자기 선언(수준, 출력 목록)을 거는 표준 logging 설정. 기록하는 쪽은 `logging.getLogger(이름)` 만 씀.
+"""기록 선언 - logger 하나에 자기 선언(수준, 출력 목록)을 거는 표준 logging 설정.
 
-출력 하나 = 형식(`FORMATS`) + 방향(`STREAMS` 의 흐름 또는 기록 폴더 안 파일 이름). 파일 이름의 `TIME_SLOT` 은 그 실행의 시작 시각.
+기록하는 쪽은 `logging.getLogger(이름)` 만 씀.
+출력 하나 = 형식(`FORMATS`) + 방향(`STREAMS` 의 흐름 또는 기록 폴더 안 파일 이름).
+파일 이름의 `TIME_SLOT` 은 그 실행의 시작 시각.
 선언한 logger 의 record 는 그 선언의 출력에만 - 위 선언의 출력은 가장 가까운 선언이 자기가 아닌 record 를 거름.
 `propagate` 는 그대로 - 위쪽 logger 에 건 handler 는 아래 record 를 다 봄.
 같은 방향은 실제 출력 하나를 같이 씀 - 선언 여럿이 같은 파일을 적어도 한 번만 열림.
@@ -16,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from .. import clock
 from ..config import Config
 
 #: text 형식 한 줄.
@@ -43,16 +46,18 @@ _RECORD_KEYS = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 
 
 class Json_formatter(logging.Formatter):
-    """record 하나를 JSON 한 줄로 - `time`, `level`, `name`, `message`, `extra` 필드, 예외면 `exc`."""
+    """record 하나를 JSON 한 줄로 - `time`, `level`, `name`, `message`, `extra` field, 예외면 `exc`."""
 
     def format(self, record: logging.LogRecord) -> str:
         _out: dict[str, Any] = {
-            "time": datetime.fromtimestamp(record.created).isoformat(timespec="milliseconds"),
+            "time": clock.To_text(
+                datetime.fromtimestamp(record.created), timespec="milliseconds"),
             "level": record.levelname,
             "name": record.name,
             "message": record.getMessage(),
         }
-        _out.update({_k: _v for _k, _v in record.__dict__.items() if _k not in _RECORD_KEYS})
+        _out.update({
+            _k: _v for _k, _v in record.__dict__.items() if _k not in _RECORD_KEYS})
         if record.exc_info:
             _out["exc"] = self.formatException(record.exc_info)
         return json.dumps(_out, ensure_ascii=False, default=str)
@@ -96,15 +101,6 @@ class Log_Config(Config):
     output: list[Log_Output] = field(default_factory=lambda: [Log_Output()])
 
 
-def Default_log() -> Log_Config:
-    """기본 선언 - `INFO` 로 stderr text, `LOG_FILE` text, `EVENT_FILE` JSON."""
-    return Log_Config(level="INFO", output=[
-        Log_Output(format="text", to="stderr"),
-        Log_Output(format="text", to=LOG_FILE),
-        Log_Output(format="json", to=EVENT_FILE),
-    ])
-
-
 class _Target:
     """실제 출력 하나 - 흐름 또는 파일. 선언 여럿이 같이 씀."""
 
@@ -142,7 +138,7 @@ def Begin_run() -> str:
         시작 시각 `YYYYmmdd_HHMMSS_fff`.
     """
     global _RUN_TIME
-    _RUN_TIME = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+    _RUN_TIME = clock.To_text(fmt="%Y%m%d_%H%M%S_%f")[:-3]
     return _RUN_TIME
 
 
@@ -162,29 +158,32 @@ def Attach(name: str, log: Log_Config, log_dir: str | Path | None) -> None:
     Raises:
         ValueError: 모르는 수준, 모르는 형식, 폴더 없이 파일 출력, 같은 방향에 다른 형식.
     """
+    _where = f"log {name or '<root>'}"
     _level = LEVELS.get(log.level.upper())
     if _level is None:
-        raise ValueError(f"log {name or '<root>'}: unknown log level {log.level}")
+        raise ValueError(f"{_where}: unknown log level {log.level}")
 
     _plan: list[tuple[str, Log_Output]] = []
     for _out in log.output:
         if _out.format not in FORMATS:
-            raise ValueError(f"log {name or '<root>'}: unknown format {_out.format}")
+            raise ValueError(f"{_where}: unknown format {_out.format}")
         if _out.to in STREAMS:
             _plan.append((_out.to, _out))
             continue
         if log_dir is None:
-            raise ValueError(f"log {name or '<root>'}: {_out.to} needs a log dir")
+            raise ValueError(f"{_where}: {_out.to} needs a log dir")
         _file = Path(log_dir).resolve() / _out.to.replace(TIME_SLOT, Run_time())
         _plan.append((str(_file), _out))
 
     _own = [_r.target for _r in _DECLARED.get(name, [])]
     for _key, _out in _plan:
         _opened = _TARGETS.get(_key)
-        _closing = _opened is not None and _opened in _own and _opened.users == 1   # 뗄 때 닫힐 자기 것
-        _taken = [_o.format for _k, _o in _plan if _k == _key]
-        if (_opened is not None and not _closing and _opened.format != _out.format) or len(set(_taken)) > 1:
-            raise ValueError(f"log {name or '<root>'}: {_out.to} already written as another format")
+        #: 뗄 때 닫힐 자기 것 - 다른 형식으로 다시 열어도 됨.
+        _closing = _opened is not None and _opened in _own and _opened.users == 1
+        _other_open = _opened is not None and not _closing and _opened.format != _out.format
+        _mixed_here = len({_o.format for _k, _o in _plan if _k == _key}) > 1
+        if _other_open or _mixed_here:
+            raise ValueError(f"{_where}: {_out.to} already written as another format")
 
     Detach(name)
     _logger = logging.getLogger(name)
@@ -217,7 +216,8 @@ def Detach(name: str) -> None:
         _route.target.users -= 1
         if _route.target.users == 0:
             _route.target.handler.close()
-            _TARGETS.pop(next(_k for _k, _t in _TARGETS.items() if _t is _route.target))
+            _key = next(_k for _k, _t in _TARGETS.items() if _t is _route.target)
+            _TARGETS.pop(_key)
 
 
 def _Open(key: str, format: str) -> _Target:

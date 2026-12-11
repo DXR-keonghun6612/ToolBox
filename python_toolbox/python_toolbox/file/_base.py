@@ -1,6 +1,7 @@
-"""처리기의 바탕 - 결과 코드 `File_Code`, 결과 `File_Result`, 처리기 부모 `File_Process`.
+"""처리기의 바탕 - 결과 코드 `File_Code`, 결과 `File_Result`, 처리기 부모 `File_Process`, 등록표 `FILE_PROCESS`.
 
-입출력 실패는 처리기가 결과 코드로 바꿔 돌려줌 - 판단은 부르는 쪽. 코드로 바꾸는 것은 반응 표에 있는 예외만, 나머지는 그대로 던짐.
+입출력 실패는 처리기가 결과 코드로 바꿔 돌려줌 - 판단은 부르는 쪽.
+코드로 바꾸는 것은 반응 표에 있는 예외만, 나머지는 그대로 던짐.
 실패는 `python_toolbox.file` logger 로 알림 - 파일 없음은 DEBUG, 나머지는 WARNING 과 traceback.
 쓰기는 `<파일 이름>.tmp` 에 쓴 뒤 이름을 바꿈 - 실패하면 tmp 를 지우고 원래 파일은 그대로.
 """
@@ -13,7 +14,8 @@ from enum import IntEnum, auto
 from pathlib import Path
 from typing import Any, ClassVar, Generic, TypeVar
 
-from ..constant import Code
+from ..constant import Code, Result
+from ..registry import Registry
 
 D = TypeVar("D")
 
@@ -39,18 +41,16 @@ class File_Code(IntEnum):
 
 
 @dataclass(frozen=True)
-class File_Result(Generic[D]):
-    """입출력 결과 - iterable 아님, 칸으로 읽음.
+class File_Result(Result, Generic[D]):
+    """입출력 결과 - `Result` 에 읽은 값을 더함.
+
+    `code` 는 `Code.OK` 또는 `File_Code`, `reason` 은 `<예외 이름>: <문구>`.
 
     Attributes:
-        code: `Code.OK` 또는 `File_Code` 의 멤버.
         data: 읽은 값. 쓰기, 실패면 None.
-        reason: 실패 원인 - `<예외 이름>: <문구>`. 성공이면 빈 글.
     """
 
-    code: IntEnum
     data: D | None = None
-    reason: str = ""
 
 
 #: 모든 형식의 읽기 반응 - 예외 타입 -> 코드. 위가 좁은 타입.
@@ -95,7 +95,7 @@ class File_Process(ABC):
             Exception: 반응 표에 없는 예외.
         """
         try:
-            return File_Result(Code.OK, cls._Read(file, enc, **kwarg))
+            return File_Result(Code.OK, data=cls._Read(file, enc, **kwarg))
         except Exception as _e:
             _code = _Code_of(_e, {**_BASIC_READ, **cls.READ_ERRORS})
             if _code is None:
@@ -141,6 +141,10 @@ class File_Process(ABC):
     @abstractmethod
     def _Write(cls, file: Path, data: Any, enc: str, **kwarg: Any) -> None:
         """값을 그 형식으로 `file` 에 씀 - `file` 은 tmp 경로, 이름 바꾸기는 부모."""
+
+
+#: 처리기 등록표 - 소문자 확장자(`.json`) -> 처리기. 새 포맷은 `@FILE_PROCESS.Register(".npz")`.
+FILE_PROCESS = Registry[type[File_Process]]("file process", File_Process)
 
 
 def _Code_of(error: Exception, table: dict[type[BaseException], IntEnum]) -> IntEnum | None:

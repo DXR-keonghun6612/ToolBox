@@ -25,7 +25,8 @@ def test_file(tmp_path: Path) -> None:
         _path = tmp_path / "sub" / _name
         assert Write_to(_path, _data).code is Code.OK, f"round trip: write {_name}"
         _got = Read_from(_path)
-        assert _got.code is Code.OK and _got.data == _data, f"round trip: read {_name} -> {_got}"
+        assert _got.code is Code.OK, f"round trip: read {_name} -> {_got}"
+        assert _got.data == _data, f"round trip: same data {_name} -> {_got.data}"
     assert not list(tmp_path.rglob("*.tmp")), "round trip: no tmp left"
 
     # step : result is not a tuple - old `ok, data = Read_from(...)` breaks
@@ -34,13 +35,15 @@ def test_file(tmp_path: Path) -> None:
 
     # step : missing file -> NOT_FOUND, no data
     _got = Read_from(tmp_path / "none.yaml")
-    assert _got.code is File_Code.NOT_FOUND and _got.data is None, f"missing: {_got}"
+    assert _got.code is File_Code.NOT_FOUND, f"missing: {_got}"
+    assert _got.data is None, "missing: no data"
 
     # step : broken content -> PARSE, reason has the position
     _bad = tmp_path / "bad.json"
     _bad.write_text("{x", encoding="UTF-8")
     _got = Read_from(_bad)
-    assert _got.code is File_Code.PARSE and "line 1" in _got.reason, f"parse: {_got}"
+    assert _got.code is File_Code.PARSE, f"parse: {_got}"
+    assert "line 1" in _got.reason, f"parse: position in the reason {_got.reason}"
 
     # step : value the format cannot hold -> UNSERIALIZABLE, old file kept, no tmp
     _keep = tmp_path / "sub" / "a.json"
@@ -63,7 +66,8 @@ def test_file(tmp_path: Path) -> None:
     # step : exception outside the table is raised, tmp removed
     with pytest.raises(AttributeError):
         Write_to(tmp_path / "rows.csv", ["not a dict"])
-    assert not (tmp_path / "rows.csv.tmp").exists() and not (tmp_path / "rows.csv").exists(), "raised: nothing left"
+    assert not (tmp_path / "rows.csv.tmp").exists(), "raised: tmp removed"
+    assert not (tmp_path / "rows.csv").exists(), "raised: no file written"
 
     # step : unsupported extension -> ValueError
     with pytest.raises(ValueError, match="unsupported file extension"):

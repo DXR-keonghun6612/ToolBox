@@ -30,14 +30,14 @@ class _Model_Config(Config):
     kind: str = "base"
 
 
-@CONFIGS.Register_module("test_conv_Config")
+@CONFIGS.Register("test_conv_Config")
 @dataclass
 class _Conv_Config(_Model_Config):
     kernel: int = 3
     kind: str = "conv"
 
 
-@CONFIGS.Register_module("test_res_Config")
+@CONFIGS.Register("test_res_Config")
 @dataclass
 class _Res_Config(_Model_Config):
     kind: str = "res"
@@ -48,13 +48,13 @@ class _Head_Config(Config):
     width: int = 0
 
 
-@CONFIGS.Register_module("test_wide_head_Config")
+@CONFIGS.Register("test_wide_head_Config")
 @dataclass
 class _Wide_Head_Config(_Head_Config):
     scale: int = 2
 
 
-@CONFIGS.Register_module("test_net_Config")
+@CONFIGS.Register("test_net_Config")
 @dataclass
 class _Net_Config(Config):
     backbone: _Head_Config = field(default_factory=_Head_Config)
@@ -63,7 +63,7 @@ class _Net_Config(Config):
     spare: _Head_Config | None = None
 
 
-@CONFIGS.Register_module("test_data_Config")
+@CONFIGS.Register("test_data_Config")
 @dataclass
 class _Data_Config(Config):
     name: str = ""
@@ -90,11 +90,13 @@ def test_config_space_flow(monkeypatch):
 
     # step : second root file overlays - dict merged inside, other keys kept
     _space.Load(_RES / "extra.yaml")
-    assert _space.Get("data.name") == "cls" and _space.Get("data.patch") == 32, "overlay: merged inside"
+    assert _space.Get("data.name") == "cls", "overlay: second file value"
+    assert _space.Get("data.patch") == 32, "overlay: first file value kept inside"
 
     # step : override - value replaced, field not in the file added, references follow
     _space.Override(["model.patch=64", "model.kernel=5", "model.lr=1"])
-    assert _space.Get("data.patch") == 64 and _space.Get("model.kernel") == 5, "override: replaced, added"
+    assert _space.Get("data.patch") == 64, "override: replaced, reference follows"
+    assert _space.Get("model.kernel") == 5, "override: field added"
     with pytest.raises(ValueError):
         _space.Override(["model.patch"])
     with pytest.raises(ValueError):
@@ -104,14 +106,18 @@ def test_config_space_flow(monkeypatch):
 
     # step : build - one picked config, subclass by config_type, defaults for unwritten fields
     _model = _space.Build("model", _Model_Config)
-    assert type(_model) is _Conv_Config and (_model.patch, _model.kernel, _model.lr, _model.kind) == (64, 5, 1, "conv"), \
-        "build: subclass, overrides, int into float, default"
+    _values = (_model.patch, _model.kernel, _model.lr, _model.kind)
+    assert type(_model) is _Conv_Config, "build: subclass by config_type"
+    assert _values == (64, 5, 1, "conv"), "build: overrides, int into float, default"
     assert _space.Build("data", _Data_Config).sizes == [64, 50, None], "build: list field as is"
     _net = _space.Build("net", _Net_Config)
-    assert type(_net.backbone) is _Head_Config and _net.backbone.width == 64, "build: nested field by annotation"
-    assert [type(_h) for _h in _net.heads[:2]] == [_Head_Config, _Wide_Head_Config] and _net.heads[2] is None, \
-        "build: list of configs, picked inside, None element kept"
-    assert _net.bag["one"].width == 4 and _net.spare is None, "build: dict of configs, optional None"
+    assert type(_net.backbone) is _Head_Config, "build: nested field by annotation"
+    assert _net.backbone.width == 64, "build: nested field value"
+    _heads = [type(_h) for _h in _net.heads[:2]]
+    assert _heads == [_Head_Config, _Wide_Head_Config], "build: list of configs, picked inside"
+    assert _net.heads[2] is None, "build: None element kept"
+    assert _net.bag["one"].width == 4, "build: dict of configs"
+    assert _net.spare is None, "build: optional None"
     _space.Override(["net.bag.two.width=3"])
     assert _space.Build("net", _Net_Config).bag["two"].width == 3, "build: new dict key from argv"
     with pytest.raises(TypeError):

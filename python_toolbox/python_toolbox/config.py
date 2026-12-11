@@ -3,7 +3,8 @@
 meta 는 중첩 dict 하나 - 경로는 `.` 로 이음, list 안은 경로 없음.
 값 자리의 `file@<경로>` 는 그 파일 내용, `config@<등록 이름>` 은 `{config_type: <등록 이름>}` - 읽을 때 펼침.
 `file@` 상대 경로 - 파일 안은 그 파일의 폴더, 처음 dict 는 `meta_folder`, argv 는 cwd.
-`${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴. YAML flow list(`[${a}]`) 안의 참조는 못 읽음 - block list 나 따옴표로.
+`${경로}` 는 meta root 기준, 지을 때 풂 - meta 에 적힌 값만 가리킴.
+YAML flow list(`[${a}]`) 안의 참조는 못 읽음 - block list 나 따옴표로.
 """
 from __future__ import annotations
 
@@ -30,7 +31,9 @@ CONFIG_PREFIX = "config@"
 
 @dataclass
 class Config(Data_Schema):
-    """설정의 부모. 생성 때 `Check` 로 칸 타입을 검사 - 하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
+    """설정의 부모. 생성 때 `Check` 로 field 타입을 검사.
+
+    하위 클래스의 `__post_init__` 은 `super().__post_init__()` 을 부름.
 
     Attributes:
         config_type: `CONFIGS` 에서 이 노드의 클래스를 고르는 key.
@@ -49,7 +52,9 @@ class Config(Data_Schema):
 
     @classmethod
     def From_dict(cls: type[C_Type], data: Any, at: str = "") -> C_Type:
-        """`Data_Schema.From_dict` - 클래스는 `config_type` 이 있으면 `CONFIGS` 에서 고름(`cls` 의 하위여야 함), 없으면 `cls`.
+        """`Data_Schema.From_dict` - 클래스는 `config_type` 이 있으면 `CONFIGS` 에서, 없으면 `cls`.
+
+        `CONFIGS` 에서 고른 클래스는 `cls` 의 하위여야 함.
 
         Raises:
             KeyError: `config_type` 이 `CONFIGS` 에 없음.
@@ -67,19 +72,24 @@ CONFIGS = Registry[type[Config]]("config", Config)
 
 
 class Config_Space:
-    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음. 참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂.
+    """meta 하나 - root 설정 파일들을 차례로 겹치고 argv 를 덮음.
 
-    기본값은 채우지 않음 - 없는 칸은 지을 때 dataclass 기본값.
+    참조는 글 그대로 두고 읽을 때(`Get`, `Build`) 풂.
+    기본값은 채우지 않음 - 없는 field 는 지을 때 dataclass 기본값.
     """
 
-    def __init__(self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None) -> None:
+    def __init__(
+        self, meta: dict[str, Any] | None = None, meta_folder: str | Path | None = None
+    ) -> None:
         """Args:
             meta: 처음 meta - 파일 없이 dict 하나로 지을 때. 펼침은 `Load` 와 같음.
-            meta_folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더. 비면 cwd.
+            meta_folder: `meta` 안 `file@` 상대 경로의 기준 - 그 dict 를 적은 파일의 폴더.
+                비면 cwd.
         """
         self._meta: dict[str, Any] = {}
         if meta is not None:
-            _Overlay(self._meta, meta, Path(meta_folder) if meta_folder is not None else Path.cwd())
+            _folder = Path(meta_folder) if meta_folder is not None else Path.cwd()
+            _Overlay(self._meta, meta, _folder)
 
     def Load(self, path: str | Path) -> None:
         """root 설정 파일 하나를 meta 에 겹침 - dict 는 안쪽까지, 그 밖은 바꿈. 확장자로 형식을 고름.
@@ -93,8 +103,9 @@ class Config_Space:
         _Overlay(self._meta, _data, Path.cwd())
 
     def Override(self, dotlist: list[str]) -> None:
-        """`경로=값` 들로 차례로 그 자리 값을 바꿈. 값은 YAML 스칼라 규칙(`50` -> int, `true` -> bool). 검사는 지을 때.
+        """`경로=값` 들로 차례로 그 자리 값을 바꿈. 검사는 지을 때.
 
+        값은 YAML 스칼라 규칙(`50` -> int, `true` -> bool).
         중간 dict 는 없으면 만듦. `file@` 의 상대 경로는 cwd 기준.
 
         Raises:
@@ -148,7 +159,9 @@ class Config_Space:
         return _Value(self._At(at), (at,) if at else ())
 
     def Build(self, at: str, expected: type[C_Type]) -> C_Type:
-        """`at` 의 설정 하나를 지음 - 참조를 풀고 `expected.From_dict`. 클래스는 그 노드의 `config_type` - 따로 짓는 노드는 꼭 가짐.
+        """`at` 의 설정 하나를 지음 - 참조를 풀고 `expected.From_dict`.
+
+        클래스는 그 노드의 `config_type` - 따로 짓는 노드는 꼭 가짐.
 
         Args:
             at: 지을 노드의 경로. 비면 meta 전체.
@@ -158,7 +171,7 @@ class Config_Space:
             KeyError, ValueError: `Get` 그대로.
             ValueError: `config_type` 이 빔.
             KeyError: `config_type` 이 `CONFIGS` 에 없음.
-            TypeError: dict 아님, 고른 클래스가 기대의 하위 아님, 모르는 칸, 칸 값 타입이 다름.
+            TypeError: dict 아님, 고른 클래스가 기대의 하위 아님, 모르는 field, field 값 타입이 다름.
         """
         _data = self.Get(at)
         _where = at or "<root>"
@@ -182,9 +195,9 @@ class Config_Space:
         return _node
 
 
-
 def _Overlay(
-    base: dict[str, Any], over: dict[str, Any], folder: Path, seen: frozenset[Path] = frozenset(),
+    base: dict[str, Any], over: dict[str, Any], folder: Path,
+    seen: frozenset[Path] = frozenset(),
 ) -> dict[str, Any]:
     """`over` 를 펼쳐 `base` 에 겹침 - dict 는 안쪽까지, 그 밖(펼친 `file@`, `config@` 포함)은 바꿈.
 
@@ -204,7 +217,10 @@ def _Overlay(
 
 
 def _Expand(value: Any, folder: Path, seen: frozenset[Path]) -> Any:
-    """값 하나를 펼침 - `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`. dict, list 는 안쪽까지."""
+    """값 하나를 펼침 - dict, list 는 안쪽까지.
+
+    `file@` 는 그 파일 내용(안쪽도 펼침), `config@` 는 `{config_type: 이름}`.
+    """
     if isinstance(value, dict):
         return _Overlay({}, value, folder, seen)
     if isinstance(value, list):

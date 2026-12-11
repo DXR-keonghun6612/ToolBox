@@ -1,6 +1,7 @@
-"""toolbox 공용 상수. 다른 모듈을 모름."""
+"""toolbox 공용 - 결과 코드와 종료 상태. 다른 모듈을 모름."""
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import IntEnum, auto
 
 
@@ -15,3 +16,16 @@ class Code(IntEnum):
     OK = 0
     #: 구분 없는 실패.
     FAILED = auto()
+
+
+@dataclass(frozen=True)
+class Result:
+    """종료 상태 - 코드와 원인. iterable 아님, field 로 읽음.
+
+    Attributes:
+        code: `Code` 또는 이어 붙인 `IntEnum` 의 멤버. 0 이 성공.
+        reason: 원인. 성공이면 빈 글이거나 알릴 것.
+    """
+
+    code: int
+    reason: str = ""

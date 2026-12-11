@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from support._process import Hold_lock
 
-from python_toolbox.run.process import START_METHOD
+from python_toolbox.flow import START_METHOD
 from python_toolbox.system import File_Lock, Operating_System
 
 
@@ -34,7 +34,8 @@ def test_system(tmp_path: Path) -> None:
     try:
         _until = time.monotonic() + 30.0
         while not (tmp_path / "held").exists():
-            assert time.monotonic() < _until and _child.is_alive(), "held: child did not take the lock"
+            assert _child.is_alive(), "held: child ended before taking the lock"
+            assert time.monotonic() < _until, "held: child did not take the lock in time"
             time.sleep(0.05)
         with pytest.raises(BlockingIOError):
             with File_Lock(_lock, wait=False):

@@ -1,4 +1,4 @@
-"""Follow_parent - 부모가 사라지면 자식이 따라 끝남. 사슬로 아래까지 - 직접 띄운 자식, launcher 의 job 프로세스, 키 반복의 워커.
+"""Follow_parent - 부모가 사라지면 자식이 따라 끝남. 사슬로 아래까지 - 직접 띄운 자식, 키 워커.
 
 입력 파일 없음. 프로세스 대상은 `tests/support/_process.py` - spawn 자식이 다시 import 함.
 케이스마다 빈 폴더(`tmp_path`) - 자식이 자기 pid 를 그 아래에 씀. test 가 가운데 프로세스(host)를 SIGKILL 로 끊음.
@@ -12,9 +12,9 @@ import time
 from pathlib import Path
 
 import pytest
-from support._process import Host_child, Host_key_job, Host_launcher
+from support._process import Host_child, Host_workers
 
-from python_toolbox.run.process import START_METHOD, Follow_parent
+from python_toolbox.flow import START_METHOD, Follow_parent
 
 #: 자식이 따라 끝나기를 기다리는 시간(초) - host 의 `LIMIT` 보다 짧아야 따라 끝난 것으로 셈.
 WAIT = 5.0
@@ -65,8 +65,5 @@ def test_process_flow(tmp_path):
     # step : a direct child ends when its parent is killed
     _Gone_after_kill(Host_child, tmp_path / "direct", ["child.pid"])
 
-    # step : a launcher's job process ends when the launcher process is killed
-    _Gone_after_kill(Host_launcher, tmp_path / "launched", ["out/pid_wait/pid.txt"])
-
-    # step : key job workers end when the job process is killed
-    _Gone_after_kill(Host_key_job, tmp_path / "keyed", ["out/keyed_wait/a.pid", "out/keyed_wait/b.pid"])
+    # step : key workers end when the process running the job is killed
+    _Gone_after_kill(Host_workers, tmp_path / "workers", ["out/pid_wait/a.pid", "out/pid_wait/b.pid"])

@@ -5,15 +5,16 @@ import csv
 from pathlib import Path
 from typing import Any
 
-from ._base import File_Code, File_Process
+from ._base import FILE_PROCESS, File_Code, File_Process
 
 
+@FILE_PROCESS.Register(".csv")
 class Csv(File_Process):
     """CSV 파일 - 머리 줄이 칸 이름, 행 하나가 dict 하나."""
 
     READ_ERRORS = {csv.Error: File_Code.PARSE}
     #: `ValueError` 는 칸 이름에 없는 key.
-    WRITE_ERRORS = {csv.Error: File_Code.UNSERIALIZABLE, ValueError: File_Code.UNSERIALIZABLE}
+    WRITE_ERRORS = dict.fromkeys((csv.Error, ValueError), File_Code.UNSERIALIZABLE)
 
     @classmethod
     def _Read(cls, file: Path, enc: str, delimiter: str = ",", **kwarg: Any) -> list[dict[str, Any]]:

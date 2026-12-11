@@ -1,35 +1,24 @@
 """파일 읽기, 쓰기 - 확장자로 처리기를 고름(`FILE_PROCESS`). text, JSON, YAML, CSV.
 
 결과는 `File_Result` - 코드가 `Code.OK` 인지로 판단. 지원하지 않는 확장자는 `ValueError`.
-새 포맷은 `File_Process` 파생 처리기를 `FILE_PROCESS` 에 등록 하나.
+새 포맷은 `File_Process` 파생 처리기를 `@FILE_PROCESS.Register(확장자)` 로 등록 하나.
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, cast
 
-from ._base import File_Code, File_Process, File_Result
-from ._csv import Csv
-from ._json import Json
-from ._text import Text
-from ._yaml import Yaml
+from . import _csv, _json, _text, _yaml  # noqa: F401 - 등록(`FILE_PROCESS`)
+from ._base import FILE_PROCESS, File_Code, File_Process, File_Result
 from .group import Make_the_file_group
-
-#: 소문자 확장자 -> 처리기.
-FILE_PROCESS: dict[str, type[File_Process]] = {
-    ".txt": Text,
-    ".json": Json,
-    ".yaml": Yaml,
-    ".csv": Csv,
-}
 
 
 def _Processor(file: Path) -> type[File_Process]:
     """확장자의 처리기. 없으면 `ValueError`."""
-    _processor = FILE_PROCESS.get(file.suffix.lower())
-    if _processor is None:
-        raise ValueError(f"{file}: unsupported file extension '{file.suffix}'")
-    return _processor
+    try:
+        return FILE_PROCESS.Get(file.suffix.lower())
+    except KeyError:
+        raise ValueError(f"{file}: unsupported file extension '{file.suffix}'") from None
 
 
 def Read_from(file: Path, enc: str = "UTF-8", **kwarg: Any) -> File_Result[Any]:

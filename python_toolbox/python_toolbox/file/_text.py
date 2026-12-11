@@ -4,9 +4,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ._base import File_Code, File_Process
+from ._base import FILE_PROCESS, File_Code, File_Process
 
 
+@FILE_PROCESS.Register(".txt")
 class Text(File_Process):
     """text 파일 - 구분자로 나눈 글 목록."""
 
@@ -24,12 +25,18 @@ class Text(File_Process):
 
     @classmethod
     def _Write(
-        cls, file: Path, data: str | list[str], enc: str, anno: list[str] | str | None = None, **kwarg: Any
+        cls, file: Path, data: str | list[str], enc: str,
+        anno: list[str] | str | None = None, **kwarg: Any,
     ) -> None:
         """
         Args:
             anno: `data` 앞에 쓰는 머리 줄.
         """
-        _lines = ([anno] if isinstance(anno, str) else list(anno)) if anno else []
+        if not anno:
+            _lines = []
+        elif isinstance(anno, str):
+            _lines = [anno]
+        else:
+            _lines = list(anno)
         _lines += [data] if isinstance(data, str) else data
         file.write_text("\n".join(_lines), enc)

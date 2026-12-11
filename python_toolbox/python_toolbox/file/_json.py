@@ -5,15 +5,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ._base import File_Code, File_Process
+from ._base import FILE_PROCESS, File_Code, File_Process
 
 
+@FILE_PROCESS.Register(".json")
 class Json(File_Process):
     """JSON 파일 - 읽으면 JSON 값 그대로."""
 
     READ_ERRORS = {json.JSONDecodeError: File_Code.PARSE}
     #: `TypeError` 는 JSON 이 모르는 타입, `ValueError` 는 순환 참조.
-    WRITE_ERRORS = {TypeError: File_Code.UNSERIALIZABLE, ValueError: File_Code.UNSERIALIZABLE}
+    WRITE_ERRORS = dict.fromkeys((TypeError, ValueError), File_Code.UNSERIALIZABLE)
 
     @classmethod
     def _Read(cls, file: Path, enc: str, **kwarg: Any) -> Any:

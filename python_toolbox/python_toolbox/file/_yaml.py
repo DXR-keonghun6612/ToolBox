@@ -6,7 +6,7 @@ from typing import Any
 
 import yaml
 
-from ._base import File_Code, File_Process
+from ._base import FILE_PROCESS, File_Code, File_Process
 
 
 class _Smart_Dumper(yaml.Dumper):
@@ -23,6 +23,7 @@ _Smart_Dumper.add_representer(
 )
 
 
+@FILE_PROCESS.Register(".yaml")
 class Yaml(File_Process):
     """YAML 파일 - 원소가 모두 단순 값인 시퀀스는 한 줄(flow)로 씀."""
 

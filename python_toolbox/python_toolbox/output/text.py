@@ -7,8 +7,12 @@ from typing import Any, Literal
 from tqdm import tqdm
 
 
-def Str_adjust(text: str, max_length: int, fill: str = " ", align: Literal["l", "c", "r"] = "r") -> tuple[int, str]:
-    """글을 화면 폭 `max_length` 에 맞춰 채움 - 터미널에서 두 칸을 차지하는 글자(한글, 한자, 가나 등)는 폭 2.
+def Str_adjust(
+    text: str, max_length: int, fill: str = " ", align: Literal["l", "c", "r"] = "r"
+) -> tuple[int, str]:
+    """글을 화면 폭 `max_length` 에 맞춰 채움.
+
+    터미널에서 두 칸을 차지하는 글자(한글, 한자, 가나 등)는 폭 2.
 
     Args:
         text: 글.

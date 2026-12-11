@@ -51,8 +51,9 @@ class Operating_System:
 
 
 class File_Lock:
-    """파일 하나로 거는 프로세스 사이 배타 잠금 - `with` 로 씀. POSIX 는 `fcntl.flock`, Windows 는 `msvcrt.locking`.
+    """파일 하나로 거는 프로세스 사이 배타 잠금 - `with` 로 씀.
 
+    POSIX 는 `fcntl.flock`, Windows 는 `msvcrt.locking`.
     잠금 파일은 지우지 않음 - 지우면 다른 프로세스가 새 파일에 따로 잠금을 걸 수 있음.
 
     Attributes:
