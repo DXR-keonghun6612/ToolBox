@@ -13,14 +13,14 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from PySide6.QtWidgets import QApplication, QWidget
-from python_toolbox.config import Base_Config, Config_Space
+from python_toolbox.config import Config, Config_Space
 from python_toolbox.file import Write_to
 
 from .page import Palette, Tokens
 
 __all__ = ["Load_app_config", "Run"]
 
-C_Type = TypeVar("C_Type", bound=Base_Config)
+C_Type = TypeVar("C_Type", bound=Config)
 
 
 def Load_app_config(config_class: type[C_Type], meta_path: str | Path) -> C_Type:
@@ -33,12 +33,15 @@ def Load_app_config(config_class: type[C_Type], meta_path: str | Path) -> C_Type
     Raises:
         FileNotFoundError, ValueError, KeyError: `Config_Space.Load` 그대로 - 못 읽음, 맵 아님, `file@` 오류.
         TypeError: 설정 짓기의 오류 그대로 - 모르는 칸, 칸 값 타입.
+        OSError: 기본값 파일을 못 씀.
     """
     _path = Path(meta_path)
     if not _path.is_file():
         _config = config_class()
         _path.parent.mkdir(parents=True, exist_ok=True)
-        Write_to(_path, _config.Serialize())
+        _written = Write_to(_path, _config.Serialize())
+        if _written.code:
+            raise OSError(f"{_path}: {_written.reason}")
         return _config
     _meta_space = Config_Space()
     _meta_space.Load(_path)

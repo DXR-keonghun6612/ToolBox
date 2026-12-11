@@ -1,7 +1,6 @@
 """component 등록표 - 찾기, 소비처 등록, control 계약 이행 흐름.
 
-키는 클래스 이름. `Registry` 는 목록 · 지우기가 없어 기대한 이름이 다 있는지만 봄. 소비처 등록은 시험 끝에 표의 속에서
-되돌림 - 다른 시험에 안 새게.
+키는 클래스 이름. `Registry` 는 목록 · 지우기가 없어 기대한 이름이 다 있는지만 봄. 소비처 등록은 같은 세션 안에만 남음.
 """
 
 from __future__ import annotations
@@ -39,18 +38,15 @@ def test_registry_flow():
     class Pose_edit(QWidget):
         pass
 
-    try:
-        assert register(Pose_edit) is Pose_edit, "consumer: returns the class - usable as a decorator"
-        assert REGISTRY.Get("Pose_edit") is Pose_edit, "consumer: found by class name"
+    assert register(Pose_edit) is Pose_edit, "consumer: returns the class - usable as a decorator"
+    assert REGISTRY.Get("Pose_edit") is Pose_edit, "consumer: found by class name"
 
-        # 실패 갈래 : 겹침, 위젯 아님, 클래스 아님
-        with pytest.raises(KeyError):
-            register(Pose_edit)
-        with pytest.raises(KeyError):
-            register(type("Table_view", (QWidget,), {}))
-        with pytest.raises(TypeError):
-            register(type("Plain", (), {}))
-        with pytest.raises(TypeError):
-            register(Pose_edit())
-    finally:
-        REGISTRY._module_dict.pop("Pose_edit", None)
+    # 실패 갈래 : 겹침, 위젯 아님, 클래스 아님
+    with pytest.raises(KeyError):
+        register(Pose_edit)
+    with pytest.raises(KeyError):
+        register(type("Table_view", (QWidget,), {}))
+    with pytest.raises(TypeError):
+        register(type("Plain", (), {}))
+    with pytest.raises(TypeError):
+        register(Pose_edit())

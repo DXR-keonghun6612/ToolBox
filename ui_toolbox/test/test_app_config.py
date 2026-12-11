@@ -8,14 +8,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import pytest
-from python_toolbox.config import Base_Config
+from python_toolbox.config import Config
 from python_toolbox.file import Read_from, Write_to
 
 from ui_toolbox.app import Load_app_config
 
 
 @dataclass
-class _App_Config(Base_Config):
+class _App_Config(Config):
     name: str = "app"
     project: dict = field(default_factory=dict)
 
@@ -26,8 +26,9 @@ def test_app_config_flow(tmp_path):
     # step : 없음 - 기본값으로 짓고 그 경로에 씀, 없는 폴더는 만듦
     _config = Load_app_config(_App_Config, _path)
     assert (_config.name, _config.project) == ("app", {}), "missing: defaults"
-    _ok, _meta = Read_from(_path)
-    assert _ok and _meta == _config.Serialize(), "missing: written with the defaults"
+    _read = Read_from(_path)
+    assert _read.code == 0 and _read.data == _config.Serialize(), "missing: written with the defaults"
+    _meta = _read.data
 
     # step : 있음 - 읽어 지음
     Write_to(_path, {**_meta, "name": "edited", "project": {"a": {"canon": "/x"}}})

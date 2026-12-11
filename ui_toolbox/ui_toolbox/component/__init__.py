@@ -33,13 +33,11 @@ REGISTRY: Registry[type[QWidget]] = Registry("component", QWidget)
 def register(cls: type) -> type:
     """component 클래스를 클래스 이름 그대로 올림. 데코레이터로도 씀.
 
-    `REGISTRY.Register_module()` 을 이름 없이 부르면 key 가 소문자 - config 가 못 찾음.
-
     Raises:
         TypeError: `QWidget` 하위 클래스가 아닐 때.
         KeyError: 이미 있는 이름일 때.
     """
-    return REGISTRY.Register_module(getattr(cls, "__name__", None))(cls)
+    return REGISTRY.Register(getattr(cls, "__name__", ""))(cls)
 
 
 for _cls in (Bool_check, Bool_toggle,
