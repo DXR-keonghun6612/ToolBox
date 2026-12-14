@@ -14,9 +14,9 @@ from typing import (
 
 S_Type = TypeVar("S_Type", bound="_Typed")
 
-#: 단순 타입 검사 - field 타입 -> 받는 값 타입.
+#: 타입 검사 - field 타입(그릇은 `dict[...]`, `list[...]` 의 바깥) -> 받는 값 타입.
 _ACCEPT: dict[type, tuple[type, ...]] = {
-    int: (int,), float: (int, float), str: (str,), bool: (bool,)}
+    int: (int,), float: (int, float), str: (str,), bool: (bool,), dict: (dict,), list: (list,)}
 #: 파생에서 부모 것과 합치는 규칙 상자.
 _RULE_BOXES = (
     "__exclude_serialize__", "__exclude_extract__", "__exclude_identity__",
@@ -63,10 +63,11 @@ class _Typed:
         return _out
 
     def Check(self) -> None:
-        """field 값의 타입 검사 - `None` 허용, 단순 타입. `float` field 는 `int` 도, `int` field 는 `bool` 도 받음.
+        """field 값의 타입 검사 - `None` 허용, 단순 타입, 그릇(`dict`, `list`). `float` field 는 `int` 도, `int` field 는
+        `bool` 도 받음. 그릇 안의 값은 안 봄.
 
         Raises:
-            TypeError: `None` 을 안 받는 field 에 `None`, 단순 타입 field 의 값 타입이 다름.
+            TypeError: `None` 을 안 받는 field 에 `None`, 단순 타입, 그릇 field 의 값 타입이 다름.
         """
         for _name, (_type, _optional) in self.Fields().items():
             _value = getattr(self, _name)
@@ -74,8 +75,9 @@ class _Typed:
                 if not _optional:
                     raise TypeError(f"{_name}: got None, field is not optional")
                 continue
-            if _type in _ACCEPT and not isinstance(_value, _ACCEPT[_type]):
-                raise TypeError(f"{_name}: expected {_type.__name__}, got {type(_value).__name__}")
+            _want = _ACCEPT.get(_type) or _ACCEPT.get(get_origin(_type) or _type)
+            if _want is not None and not isinstance(_value, _want):
+                raise TypeError(f"{_name}: expected {_want[0].__name__}, got {type(_value).__name__}")
 
     @classmethod
     def From_dict(cls: type[S_Type], data: Any, at: str = "") -> S_Type:

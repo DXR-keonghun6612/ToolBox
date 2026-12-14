@@ -81,6 +81,10 @@ def test_schema(tmp_path: Path) -> None:
     _Doc(lr=1).Check()
     with pytest.raises(TypeError, match="depth"):
         _Doc(depth="2").Check()  # type: ignore[arg-type]
+    for _name, _wrong in (("parts", {"a": 1}), ("named", [1]), ("values", "x")):
+        with pytest.raises(TypeError, match=_name):
+            _Doc(**{_name: _wrong}).Check()
+            pytest.fail(f"field types: container {_name} takes only its own kind")
 
     # step : serialize - custom key out, nested walked, only named fields on request
     _out = _doc.Serialize()
