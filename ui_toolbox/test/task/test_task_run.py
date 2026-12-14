@@ -10,7 +10,7 @@ import threading
 import pytest
 from PySide6.QtTest import QTest
 
-from ui_toolbox.page.task._run import Runner
+from ui_toolbox.task._run import Runner
 
 #: 기다리는 일이 스스로 풀릴 때까지(초) - 넘으면 test 가 실패로 봄.
 LIMIT = 5.0

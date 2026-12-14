@@ -4,7 +4,7 @@ Qt 부품 - 값의 뜻을 모르는 component 와, config 로 그것을 짓고 �
 
 ## 구조
 
-`component/`, `style/` <- `page/` <- `builder/`. `page/` 는 config 를 모르는 기본 틀과 일 돌리기(`task/` - 위젯을 모름),
+`component/`, `style/` <- `page/` <- `builder/`. `task/` 는 일 돌리기 - 위젯을 모름. `page/` 는 config 를 모르는 기본 틀,
 `builder/` 는 yaml 로 짓는 엔진(`_` 파일)과 지어 둔 page(폴더). 아래는 위를 모름. 화살표는 직접 import.
 
 ```mermaid
@@ -23,7 +23,7 @@ graph RL
         popup["<b>_popup.py</b><br/>Popup"]
         progress["<b>_progress.py</b><br/>Progress_popup"]
     end
-    subgraph task [page/task/]
+    subgraph task [task/]
         record["<b>_record.py</b><br/>Record_Handler"]
         receive["<b>_progress.py</b><br/>Progress"]
         runner["<b>_run.py</b><br/>Runner"]
@@ -67,7 +67,7 @@ graph RL
 - page 의 기본 틀(`Main`, `Popup`)은 config 를 모름 - 소비처 page 가 틀을 상속하고 `Fill(self, Node)` 로 채움
 - node 하나하나가 같은 꼴의 `Config`(`Node`), 재귀 - 지을 것은 `object_type`, 틀 node 의 본문 배치는 `layout`. 읽기(`file@`,
   `${...}`, 덮어쓰기)는 python_toolbox `Config_Space` - builder 는 파일을 모름
-- 일 돌리기(`page/task/`)는 위젯을 모름 - 기능은 page 가 멤버 객체로 쥠
+- 일 돌리기(`task/`)는 위젯을 모름 - 기능은 page 가 멤버 객체로 쥠
 
 ## 기반
 

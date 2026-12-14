@@ -17,7 +17,7 @@ from python_toolbox.config import Config_Space
 
 from ui_toolbox.builder import Fill, Node
 from ui_toolbox.page._progress import Progress_popup
-from ui_toolbox.page.task._record import Record_Handler
+from ui_toolbox.task._record import Record_Handler
 
 _RESOURCE = Path(__file__).parents[1] / "resource" / "page" / "progress.yaml"
 
