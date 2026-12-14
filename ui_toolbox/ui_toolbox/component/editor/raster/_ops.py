@@ -3,8 +3,6 @@
 UI 를 모름 - numpy 만.
 
 좌표는 원본 픽셀 실수 - 픽셀 `(x, y)` 는 `[x, x + 1) x [y, y + 1)`. 판정은 픽셀 가운데 `(x + 0.5, y + 0.5)` 로.
-- 닫힌 도형 : 가운데가 안에 있는 픽셀. 행마다 가운데 높이에서 변과 만나는 점 사이를 반열린 구간으로
-- 획 : 가운데에서 궤적까지 거리가 반경 이하인 픽셀. 반경 0 은 0.5 - 한 픽셀 폭
 """
 
 from __future__ import annotations
@@ -15,7 +13,10 @@ __all__ = ["Rasterize"]
 
 
 def _fill(v: np.ndarray, mask: np.ndarray) -> None:
-    """닫힌 도형 `v` 의 안을 `mask` 에 칠함. 짝홀 규칙."""
+    """닫힌 도형 `v` 의 안을 `mask` 에 칠함. 짝홀 규칙.
+
+    가운데가 안에 있는 픽셀 - 행마다 가운데 높이에서 변과 만나는 점 사이를 반열린 구간으로.
+    """
     _h, _w = mask.shape
     _a, _b = v, np.roll(v, -1, axis=0)                 # 변 a -> b
     _lo = max(0, int(np.floor(v[:, 1].min() - 0.5)))
@@ -37,7 +38,10 @@ def _fill(v: np.ndarray, mask: np.ndarray) -> None:
 
 
 def _stroke(v: np.ndarray, radius: float, mask: np.ndarray) -> None:
-    """궤적 `v` 에서 반경 안인 픽셀을 `mask` 에 칠함. 선분마다 그 둘레 창만 잼."""
+    """궤적 `v` 에서 반경 안인 픽셀을 `mask` 에 칠함. 선분마다 그 둘레 창만 잼.
+
+    가운데에서 궤적까지 거리가 반경 이하인 픽셀. 반경 0 은 `Rasterize` 가 0.5 로 - 한 픽셀 폭.
+    """
     _h, _w = mask.shape
     _segs = [(v[0], v[0])] if len(v) == 1 else list(zip(v[:-1], v[1:]))
     for _p, _q in _segs:

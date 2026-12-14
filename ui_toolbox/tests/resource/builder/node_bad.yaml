@@ -1,0 +1,22 @@
+# node 짓기, 검사의 실패 경우 - key 가 경우 이름, 값이 root node. 위젯을 안 지음
+
+root_object_type: {object_type: qt_QLabel}
+no_object_type:
+  items: {a: {args: {}}}
+unknown_field: {size: 1}
+args_type: {args: [1]}
+title_type: {title: 1}
+leading_underscore:
+  items: {_x: {object_type: qt_QLabel}}
+layout_on_non_window:
+  items: {a: {object_type: qt_QLabel, layout: qt_QVBoxLayout}}
+link_key:
+  link: {a-b: {object_type: Pick_Popup}}
+link_with_items:
+  link: {a: {object_type: Pick_Popup, items: {b: {object_type: qt_QLabel}}}}
+unknown_place:
+  action: {tool: {}}
+submenu_args:
+  action: {menu: {a: {args: {x: 1}, items: {b: {}}}}}
+action_unknown_field:
+  action: {menu: {a: {size: 1}}}

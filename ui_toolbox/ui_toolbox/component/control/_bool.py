@@ -5,10 +5,10 @@ from __future__ import annotations
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QPushButton, QWidget
 
-__all__ = ["Bool_check", "Bool_toggle"]
+__all__ = ["Bool_Check", "Bool_Toggle"]
 
 
-class Bool_check(QCheckBox):
+class Bool_Check(QCheckBox):
     """체크박스.
 
     Attributes:
@@ -25,22 +25,22 @@ class Bool_check(QCheckBox):
         parent: 부모 위젯.
         """
         super().__init__(text, parent)
-        self.set_value(default)
+        self.Set_value(default)
         self.toggled.connect(self._on_changed)
 
     def _on_changed(self, v: bool) -> None:
         self.value_changed.emit(v)
 
-    def value(self) -> bool:
+    def Value(self) -> bool:
         return self.isChecked()
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setChecked(bool(value))
         self.blockSignals(False)
 
 
-class Bool_toggle(QPushButton):
+class Bool_Toggle(QPushButton):
     """눌린 채로 남는 버튼.
 
     Attributes:
@@ -58,16 +58,16 @@ class Bool_toggle(QPushButton):
         """
         super().__init__(text, parent)
         self.setCheckable(True)
-        self.set_value(default)
+        self.Set_value(default)
         self.toggled.connect(self._on_changed)
 
     def _on_changed(self, v: bool) -> None:
         self.value_changed.emit(v)
 
-    def value(self) -> bool:
+    def Value(self) -> bool:
         return self.isChecked()
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setChecked(bool(value))
         self.blockSignals(False)

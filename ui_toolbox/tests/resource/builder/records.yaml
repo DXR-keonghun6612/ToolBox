@@ -1,0 +1,41 @@
+title: Records
+layout: qt_QSplitter
+link:
+  pick: {title: Pick from records, object_type: Pick_Popup, args: {modal: true, result: true}}
+items:
+  records:
+    object_type: qt_QTabWidget
+    items:
+      list:
+        object_type: qt_QVBoxLayout
+        args: {spacing: 3}
+        items:
+          table:
+            object_type: Table_View
+            args:
+              columns:
+                - {name: k, type: str}
+      side:
+        title: Side view
+        object_type: Section
+        args: {title: Memo}
+        items:
+          memo: {object_type: qt_QLabel, args: {text: m}}
+  detail: {object_type: qt_QVBoxLayout, items: file@./detail.yaml}
+  canvas:
+    object_type: qt_QVBoxLayout
+    action:
+      menu:
+        file:
+          items:
+            open: {title: Open, args: {shortcut: Ctrl+O}}
+      context:
+        export: {title: Export}
+    items:
+      save: {object_type: qt_QPushButton, args: {text: Save}}
+      size: {object_type: qt_QLabel, args: {text: same name as a Qt method}}
+    style:
+      save: {min-width: 80px}
+style:
+  Table_View: {font-size: 12px}
+  records table: {color: red}

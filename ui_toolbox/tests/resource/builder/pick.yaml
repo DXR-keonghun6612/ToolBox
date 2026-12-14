@@ -1,0 +1,7 @@
+title: Pick columns
+layout: qt_QVBoxLayout
+items:
+  box:
+    object_type: qt_QVBoxLayout
+    items:
+      columns: {object_type: Choices_Check, args: {options: [a, b]}}

@@ -1,0 +1,17 @@
+title: Records
+args: {handleWidth: 2}
+style:
+  QLabel: {color: red}
+link:
+  pick: {title: Pick, object_type: Pick_Popup, args: {modal: true}}
+action:
+  menu:
+    file:
+      items:
+        open: {title: Open, args: {shortcut: Ctrl+O}}
+items:
+  list:
+    object_type: qt_QVBoxLayout
+    items:
+      table: {object_type: Table_View}
+  detail: {object_type: qt_QVBoxLayout, items: file@./detail.yaml}

@@ -34,8 +34,11 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["ui_toolbox*"]
 
+[tool.setuptools.package-data]
+"ui_toolbox.pages" = ["*/*.yaml"]
+
 [tool.pytest.ini_options]
-testpaths = ["test"]
+testpaths = ["tests"]
 
 [project.urls]
 "Homepage" = "https://github.com/DXR-keonghun6612/ToolBox/tree/HUB/ui_toolbox"

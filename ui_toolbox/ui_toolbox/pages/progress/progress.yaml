@@ -1,0 +1,16 @@
+title: 진행
+layout: qt_QVBoxLayout
+items:
+  view:
+    object_type: qt_QVBoxLayout
+    place: {stretch: 1}
+    items:
+      bar: {object_type: Progress_Bar}
+      state: {object_type: qt_QLabel, args: {text: 대기}}
+      log: {object_type: qt_QPlainTextEdit, args: {readOnly: true}, place: {stretch: 1}}
+  buttons:
+    object_type: qt_QHBoxLayout
+    place: {align: right}
+    items:
+      stop: {object_type: qt_QPushButton, args: {text: 멈춤, enabled: false}}
+      close: {object_type: qt_QPushButton, args: {text: 닫기}}

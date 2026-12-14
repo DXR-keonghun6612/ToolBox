@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-__all__ = ["Choice_combo", "Choice_radio", "Choices_check"]
+__all__ = ["Choice_Combo", "Choice_Radio", "Choices_Check"]
 
 
 def _index(options: list[Any], value: Any, owner: QWidget) -> int:
@@ -108,7 +108,7 @@ class _Button_group(QWidget):
         self._group.idClicked.connect(self._on_changed)
 
     def _on_changed(self, _id: int) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def _check(self, picked: set[int]) -> None:
         """그 번호들만 누름. 버튼 신호는 안 씀 - `idClicked` 는 사람만 냄."""
@@ -116,7 +116,7 @@ class _Button_group(QWidget):
             self._group.button(_a).setChecked(_a in picked)
 
 
-class Choice_radio(_Button_group):
+class Choice_Radio(_Button_group):
     """후보 중 하나 - 라디오 버튼 줄."""
 
     def __init__(self, options: list[Any], default: Any = None, default_at: int | None = None,
@@ -130,17 +130,17 @@ class Choice_radio(_Button_group):
         """
         super().__init__(options, QRadioButton, True, vertical, parent)
         self._fallback = _fallback_one(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
 
-    def value(self) -> Any:
+    def Value(self) -> Any:
         return self._options[self._group.checkedId()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._check({self._fallback if value is None
                      else _index(self._options, value, self)})
 
 
-class Choices_check(_Button_group):
+class Choices_Check(_Button_group):
     """후보 중 여럿 - 체크박스 줄. 값은 고른 후보, 후보 차례대로."""
 
     def __init__(self, options: list[Any], default: list[Any] | None = None,
@@ -155,18 +155,18 @@ class Choices_check(_Button_group):
         """
         super().__init__(options, QCheckBox, False, vertical, parent)
         self._fallback = _fallback_many(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
 
-    def value(self) -> list[Any]:
+    def Value(self) -> list[Any]:
         return [_o for _a, _o in enumerate(self._options)
                 if self._group.button(_a).isChecked()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._check(self._fallback if value is None
                     else {_index(self._options, _v, self) for _v in value})
 
 
-class Choice_combo(QComboBox):
+class Choice_Combo(QComboBox):
     """후보 중 하나 - 펼침 목록.
 
     Attributes:
@@ -187,16 +187,16 @@ class Choice_combo(QComboBox):
         self._options = list(options)
         self.addItems([str(_o) for _o in self._options])
         self._fallback = _fallback_one(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
         self.currentIndexChanged.connect(self._on_changed)
 
     def _on_changed(self, _at_: int) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
-    def value(self) -> Any:
+    def Value(self) -> Any:
         return self._options[self.currentIndex()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setCurrentIndex(self._fallback if value is None
                              else _index(self._options, value, self))
