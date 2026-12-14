@@ -46,7 +46,6 @@ class Progress(QObject):
         self._line.connect(self._on_line)
         self._end.connect(self._on_end)
         self._running = False
-        self._result: tuple[int, str] | None = None
         self._started = 0.0
         self._last = ""
         self._done = self._total = 0
@@ -55,11 +54,6 @@ class Progress(QObject):
     def running(self) -> bool:
         """`begin` 뒤 아직 `end` 가 안 옴."""
         return self._running
-
-    @property
-    def result(self) -> tuple[int, str] | None:
-        """마지막 `end` 의 `(코드, 글)`. 도는 중이거나 아직 끝난 적이 없으면 None."""
-        return self._result
 
     def begin(self, total: int = 0) -> None:
         """시작.
@@ -73,7 +67,6 @@ class Progress(QObject):
         if self._running:
             raise RuntimeError("progress already running")
         self._running = True
-        self._result = None
         self._begin.emit(total)
 
     def report(self, done: int, total: int, text: str = "") -> None:
@@ -124,7 +117,6 @@ class Progress(QObject):
             self.counted.emit(1, 1, "")
         _tail = f" · {message}" if message else ""
         _end = "성공" if code == 0 else f"실패 {code}"
-        self._result = (code, message)
         self._running = False
         self.stated.emit(f"끝 - {_end} · {self._count()}{_tail}")
         self.ended.emit(code, message)

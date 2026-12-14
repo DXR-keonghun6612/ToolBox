@@ -51,7 +51,7 @@ def test_progress_flow():
         "end: log lines"
     assert _seen["counted"][-1] == (3, 3, ""), "end: last count"
     assert _seen["stated"][-1] == ("끝 - 성공 · 3 / 3 · 3 keys",), f"end: summary {_seen['stated'][-1]}"
-    assert _seen["ended"] == [(0, "3 keys")] and _p.result == (0, "3 keys"), "end: ended and result"
+    assert _seen["ended"] == [(0, "3 keys")], "end: ended with code, message"
     assert _threads == {threading.get_ident()}, "end: signals in this thread"
 
     # step : unknown total - a failed end fills the count and keeps the reason
