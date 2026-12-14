@@ -1,7 +1,4 @@
-"""읽기 전용 control - 아무 자료형의 readout.
-
-값을 그대로 들고 보이기만 글자로 - 왕복해도 자료형이 안 상함.
-"""
+"""읽기 전용 control - 아무 자료형의 readout."""
 
 from __future__ import annotations
 
@@ -16,6 +13,8 @@ __all__ = ["Readout"]
 
 class Readout(QLabel):
     """값 하나를 보여 주기만. 사람이 못 고치므로 `value_changed` 가 안 남.
+
+    값을 그대로 들고 보이기만 글자로 - 왕복해도 자료형이 안 상함.
 
     Attributes:
         value_changed: 계약을 채우는 자리. 안 남
@@ -33,7 +32,7 @@ class Readout(QLabel):
         """
         super().__init__(parent)
         self._display = display
-        self.set_value(default)
+        self.Set_value(default)
 
     def _text(self, value: Any) -> str:
         """값 -> 보일 글자."""
@@ -45,9 +44,9 @@ class Readout(QLabel):
             return ", ".join(str(_v) for _v in value)
         return str(value)
 
-    def value(self) -> Any:
+    def Value(self) -> Any:
         return self._value
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._value = value
         self.setText(self._text(value))

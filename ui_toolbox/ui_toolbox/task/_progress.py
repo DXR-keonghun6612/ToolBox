@@ -11,16 +11,16 @@ __all__ = ["Progress"]
 
 
 class Progress(QObject):
-    """진행 하나. `begin` 부터 `end` 까지가 한 번. 위젯을 모름 - 보일 것은 신호.
+    """진행 하나. `Begin` 부터 `End` 까지가 한 번. 위젯을 모름 - 보일 것은 신호.
 
-    받는 메서드(`begin`, `report`, `line`, `record`, `end`)는 어느 스레드에서 불러도 됨 - 신호는 이 객체가 사는 스레드에서 남.
+    받는 메서드(`Begin`, `Report`, `Line`, `Record`, `End`)는 어느 스레드에서 불러도 됨 - 신호는 이 객체가 사는 스레드에서 남.
 
     Attributes:
         begun: 시작 - 전체 수(0 이면 모름)
         counted: 진행 - 처리한 수, 전체 수, 글
         lined: 로그 한 줄
         stated: 상태 글 - 도는 동안 `TICK_MS` 마다 지난 시간, 진행, 마지막 줄. 끝나면 끝 요약
-        ended: 끝 - `end` 의 코드, 글. 상태 글을 낸 뒤
+        ended: 끝 - `End` 의 코드, 글. 상태 글을 낸 뒤
     """
 
     #: 상태 글을 내는 간격(ms).
@@ -52,14 +52,14 @@ class Progress(QObject):
 
     @property
     def running(self) -> bool:
-        """`begin` 뒤 아직 `end` 가 안 옴."""
+        """`Begin` 뒤 아직 `End` 가 안 옴."""
         return self._running
 
-    def begin(self, total: int = 0) -> None:
+    def Begin(self, total: int = 0) -> None:
         """시작.
 
         Args:
-            total: 진행의 전체. 0 이면 모름 - `report` 가 다시 줌.
+            total: 진행의 전체. 0 이면 모름 - `Report` 가 다시 줌.
 
         Raises:
             RuntimeError: 앞의 진행이 아직 안 끝남.
@@ -69,20 +69,20 @@ class Progress(QObject):
         self._running = True
         self._begin.emit(total)
 
-    def report(self, done: int, total: int, text: str = "") -> None:
+    def Report(self, done: int, total: int, text: str = "") -> None:
         """진행. `total <= 0` 은 전체를 모름. `text` 가 있으면 상태 글의 마지막 줄로."""
         self._report.emit(done, total, text)
 
-    def line(self, text: str) -> None:
+    def Line(self, text: str) -> None:
         """로그 한 줄."""
         self._line.emit(text)
 
-    def record(self, record: dict[str, Any]) -> None:
+    def Record(self, record: dict[str, Any]) -> None:
         """python_toolbox 기록 한 줄(`Json_formatter` 의 dict) - 로그 한 줄. 기록으로 진행을 세는 것은 하위 클래스."""
-        self.line(f"{record.get('time', '')} {record.get('level', '')} {record.get('name', '')} - "
+        self.Line(f"{record.get('time', '')} {record.get('level', '')} {record.get('name', '')} - "
                   f"{record.get('message', '')}")
 
-    def end(self, code: int, message: str = "") -> None:
+    def End(self, code: int, message: str = "") -> None:
         """끝.
 
         Args:

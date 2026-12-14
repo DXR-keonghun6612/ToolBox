@@ -11,7 +11,7 @@ import os
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QToolButton, QWidget
 
-__all__ = ["List_text", "Path_text", "Paths_text", "Str_text"]
+__all__ = ["List_Text", "Path_Text", "Paths_Text", "Str_Text"]
 
 
 def _join(values: list | None, separator: str) -> str:
@@ -40,7 +40,7 @@ class _Line_text(QLineEdit):
         if self.text() == self._last:
             return
         self._last = self.text()
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def _show(self, text: str) -> None:
         """칸 글자를 신호 없이 바꿈."""
@@ -50,7 +50,7 @@ class _Line_text(QLineEdit):
         self.blockSignals(False)
 
 
-class Str_text(_Line_text):
+class Str_Text(_Line_text):
     """글자 하나 - 한 줄 입력.
 
     Attributes:
@@ -65,16 +65,16 @@ class Str_text(_Line_text):
         parent: 부모 위젯.
         """
         super().__init__(placeholder, parent)
-        self.set_value(default)
+        self.Set_value(default)
 
-    def value(self) -> str | None:
+    def Value(self) -> str | None:
         return self.text() or None
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._show("" if value is None else str(value))
 
 
-class List_text(_Line_text):
+class List_Text(_Line_text):
     """글자 목록 - 한 줄 입력을 구분자로 가름.
 
     Attributes:
@@ -90,12 +90,12 @@ class List_text(_Line_text):
         """
         self._separator = separator
         super().__init__("", parent)
-        self.set_value(default)
+        self.Set_value(default)
 
-    def value(self) -> list[str] | None:
+    def Value(self) -> list[str] | None:
         return _split(self.text(), self._separator)
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._show(_join(value, f"{self._separator} "))
 
 
@@ -156,7 +156,7 @@ class _Browse_text(QWidget):
             return
         self._last = _text
         self._remember()
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def _show(self, text: str) -> None:
         """칸 글자를 신호 없이 바꿈."""
@@ -167,7 +167,7 @@ class _Browse_text(QWidget):
         self._remember()
 
 
-class Path_text(_Browse_text):
+class Path_Text(_Browse_text):
     """경로 하나 - 있는 디렉터리 고르기, 있는 파일 하나 열기.
 
     Attributes:
@@ -194,7 +194,7 @@ class Path_text(_Browse_text):
         self._mode = mode
         self._filter = file_filter
         super().__init__("디렉터리 선택" if mode == "dir" else "파일 선택", placeholder, parent)
-        self.set_value(default)
+        self.Set_value(default)
 
     def _pick(self) -> str:
         if self._mode == "file":
@@ -203,17 +203,17 @@ class Path_text(_Browse_text):
         return QFileDialog.getExistingDirectory(self, "디렉터리 선택", self._start)
 
     def _paths(self) -> list[str]:
-        _v = self.value()
+        _v = self.Value()
         return [] if _v is None else [_v]
 
-    def value(self) -> str | None:
+    def Value(self) -> str | None:
         return self._edit.text().strip() or None
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._show("" if value is None else str(value))
 
 
-class Paths_text(_Browse_text):
+class Paths_Text(_Browse_text):
     """경로 여럿 - 있는 파일 여럿 열기. 칸에는 `os.pathsep` 으로 이어 적음.
 
     Attributes:
@@ -232,17 +232,17 @@ class Paths_text(_Browse_text):
         """
         self._filter = file_filter
         super().__init__("파일 여럿 선택", placeholder, parent)
-        self.set_value(default)
+        self.Set_value(default)
 
     def _pick(self) -> str:
         return os.pathsep.join(QFileDialog.getOpenFileNames(
             self, "파일 여럿 선택", self._start, self._filter)[0])
 
     def _paths(self) -> list[str]:
-        return self.value() or []
+        return self.Value() or []
 
-    def value(self) -> list[str] | None:
+    def Value(self) -> list[str] | None:
         return _split(self._edit.text(), os.pathsep)
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._show(_join(value, os.pathsep))

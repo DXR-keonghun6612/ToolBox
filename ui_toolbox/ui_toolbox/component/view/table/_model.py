@@ -1,13 +1,4 @@
-"""table model - 행 dict 목록을 칸 선언대로 비춤.
-
-정렬과 거르기는 보이는 순서만 바꿈 - 원본 순서는 그대로.
-
-정렬은 칸의 사슬. 머리글 클릭이 그 칸을 `없음 -> 오름 -> 내림 -> 없음` 으로 돌림 - 다른 칸의
-정렬은 풀림. Shift+클릭은 다른 칸을 둔 채 사슬에 더함. 빈 값은 방향과 상관없이 늘 뒤.
-
-행 전체 갈아끼우기(`set_rows`)는 선택이 풀림. 그 밖(몇 행만 바꾸기, 붙이기, 거르기, 정렬)은 선택이 원본 행을 따라감 -
-보이는 행 맞추기는 `_refresh` 한 곳.
-"""
+"""table model - 행 dict 목록을 칸 선언대로 비춤."""
 
 from __future__ import annotations
 
@@ -20,7 +11,7 @@ from PySide6.QtGui import QColor
 
 from ._column import Blank, Check_columns, Check_value, Order, Text
 
-__all__ = ["Pattern", "Table_model"]
+__all__ = ["Pattern", "Table_Model"]
 
 _ROOT = QModelIndex()   # 평평한 표라 부모 인덱스는 늘 이것 하나
 
@@ -38,8 +29,13 @@ def Pattern(text: str) -> re.Pattern:
     return re.compile(_src, re.IGNORECASE | re.DOTALL)
 
 
-class Table_model(QAbstractTableModel):
+class Table_Model(QAbstractTableModel):
     """행 dict 목록을 칸 선언대로 비추는 model.
+
+    - 정렬과 거르기는 보이는 순서만 바꿈 - 원본 순서는 그대로
+    - 정렬은 칸의 사슬(`Cycle`). 빈 값은 방향과 상관없이 늘 뒤
+    - 행 전체 갈아끼우기(`Set_rows`)는 선택이 풀림. 그 밖(몇 행만 바꾸기, 붙이기, 거르기, 정렬)은 선택이 원본 행을 따라감 -
+      보이는 행 맞추기는 `_refresh` 한 곳
 
     행 dict 는 통째로 듦 - 칸 선언에 없는 키는 안 보일 뿐.
     `_order` 가 `보이는 자리 -> 원본 자리`, `_where` 가 그 거꾸로. 정렬 · 거르기는 이 둘만 바꿈(`_set_order`).
@@ -71,19 +67,19 @@ class Table_model(QAbstractTableModel):
             Check_value(_col, row.get(_col["name"]))
         return dict(row)
 
-    def columns(self) -> list[dict]:
+    def Columns(self) -> list[dict]:
         """칸 선언 (빠진 선택 키를 채운 것)."""
         return [dict(_c) for _c in self._columns]
 
-    def rows(self) -> list[dict]:
+    def Rows(self) -> list[dict]:
         """원본 행들, 원본 순서 (사본)."""
         return [dict(_r) for _r in self._rows]
 
-    def row(self, at: int) -> dict:
+    def Row(self, at: int) -> dict:
         """원본 자리 `at` 의 행 (사본)."""
         return dict(self._rows[at])
 
-    def set_rows(self, rows: list[dict]) -> None:
+    def Set_rows(self, rows: list[dict]) -> None:
         """행 전체를 갈아끼움. 정렬 · 거르기는 둠."""
         _checked = [self._check(_r) for _r in rows]
         self.beginResetModel()
@@ -91,7 +87,7 @@ class Table_model(QAbstractTableModel):
         self._set_order(self._ordered())
         self.endResetModel()
 
-    def update_rows(self, changes: dict[int, dict]) -> None:
+    def Update_rows(self, changes: dict[int, dict]) -> None:
         """원본 자리 -> 새 행으로 갈아끼움. 선택은 원본 행을 따라감 - 정렬, 거르기에 따라 자리만 옮김.
 
         다 검사한 뒤 바꿈 - 하나라도 어긋나면 하나도 안 바꿈.
@@ -108,17 +104,17 @@ class Table_model(QAbstractTableModel):
             self._rows[_at] = _r
         self._refresh()
 
-    def extend(self, rows: list[dict]) -> None:
+    def Extend(self, rows: list[dict]) -> None:
         """행을 끝에 붙임. 선택이 안 풀림. 거르기에 안 걸리는 행은 안 보이고, 정렬이 서 있으면 그 자리로."""
         self._rows += [self._check(_r) for _r in rows]
         self._refresh()
 
     # ── 보이는 순서 ───────────────────────────────────────────────────────────
-    def source(self, at: int) -> int:
+    def Source(self, at: int) -> int:
         """보이는 자리 -> 원본 자리 (범위 밖이면 `-1`)."""
         return self._order[at] if 0 <= at < len(self._order) else -1
 
-    def shown(self, at: int) -> int:
+    def Shown(self, at: int) -> int:
         """원본 자리 -> 보이는 자리 (안 보이면 `-1`)."""
         return self._where.get(at, -1)
 
@@ -184,12 +180,12 @@ class Table_model(QAbstractTableModel):
             self.endInsertRows()
         self.layoutAboutToBeChanged.emit()
         _old = self.persistentIndexList()
-        _was = [(self.source(_i.row()), _i.column()) for _i in _old]
+        _was = [(self.Source(_i.row()), _i.column()) for _i in _old]
         self._set_order(self._ordered(_keep))
         self.changePersistentIndexList(_old, [self.index(self._where[_at], _col) for _at, _col in _was])
         self.layoutChanged.emit()
 
-    def filter(self, text: str) -> None:
+    def Filter(self, text: str) -> None:
         """그 글자를 품은 행만 보임. `*` 는 0 자 이상, `?` 는 한 자."""
         self._filter = text
         self._refresh()
@@ -204,7 +200,7 @@ class Table_model(QAbstractTableModel):
         self._set_sort([] if column < 0
                        else [(column, order == Qt.SortOrder.DescendingOrder)])
 
-    def cycle(self, column: int, keep: bool = False) -> None:
+    def Cycle(self, column: int, keep: bool = False) -> None:
         """그 칸을 `없음 -> 오름 -> 내림 -> 없음` 으로 한 단 돌림. 머리글을 누르면 옴.
 
         Args:
@@ -251,7 +247,7 @@ class Table_model(QAbstractTableModel):
         _c = self._columns[index.column()]
         if _c["type"] == "bool":
             # 참거짓 칸은 체크. 값이 None 이면 그 행엔 해당 없음이라 체크가 안 섬
-            if _c["editable"] and self._value(self.source(index.row()), index.column()) is not None:
+            if _c["editable"] and self._value(self.Source(index.row()), index.column()) is not None:
                 return _f | Qt.ItemFlag.ItemIsUserCheckable
             return _f
         return _f | Qt.ItemFlag.ItemIsEditable if _c["editable"] else _f
@@ -260,7 +256,7 @@ class Table_model(QAbstractTableModel):
         if not index.isValid():
             return None
         _c = self._columns[index.column()]
-        _value = self._value(self.source(index.row()), index.column())
+        _value = self._value(self.Source(index.row()), index.column())
         if _c["type"] == "bool":
             if role != Qt.ItemDataRole.CheckStateRole or _value is None:
                 return None
@@ -289,19 +285,19 @@ class Table_model(QAbstractTableModel):
         elif role != Qt.ItemDataRole.EditRole:
             return False
         Check_value(_c, value)
-        _row = self._rows[self.source(index.row())]
+        _row = self._rows[self.Source(index.row())]
         if _row.get(_c["name"]) == value:
             return False
         _row[_c["name"]] = value
         self.dataChanged.emit(index, index)
-        self.edited.emit(self.source(index.row()), _c["name"], value)
+        self.edited.emit(self.Source(index.row()), _c["name"], value)
         return True
 
     # ── 뽑기 ──────────────────────────────────────────────────────────────────
-    def titles(self) -> list[str]:
+    def Titles(self) -> list[str]:
         """칸 머리글. 정렬 표시(`▲` · `▼`)는 빼고 - 내보낸 파일에 화살표가 남지 않게."""
         return [_c["name"] for _c in self._columns]
 
-    def line(self, at: int) -> list[str]:
+    def Line(self, at: int) -> list[str]:
         """원본 자리 `at` 의 한 줄. 표에 보이는 글자 그대로 - 사람이 본 것과 같게."""
         return [Text(_c, self._rows[at].get(_c["name"])) for _c in self._columns]

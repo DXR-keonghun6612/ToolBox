@@ -1,10 +1,4 @@
-"""구분선 - `Line`. 종류 넷, 가로 또는 세로. 값 없음 - 그리기만.
-
-- 종류는 인자 `kind` - `blank`(선 없이 자리만), `dash`, `thick`, `thin`. Qt 속성 `kind` 로도 둠 - QSS 가 `Line[kind="thick"]` 로 고름
-- 굵기는 Qt 속성 `line_width`(px) - QSS `qproperty-line_width` 가 덮음. 기본값은 종류마다 `WIDTHS`
-- 색은 QSS `color` - palette 의 글자 색으로 그림
-- 선 방향으로 늘어남, 그 직각 방향은 굵기로 고정
-"""
+"""구분선 - `Line`. 종류 넷, 가로 또는 세로. 값 없음 - 그리기만."""
 
 from __future__ import annotations
 
@@ -22,7 +16,13 @@ WIDTHS = {"blank": 1, "dash": 1, "thick": 3, "thin": 1}
 
 
 class Line(QWidget):
-    """구분선 하나."""
+    """구분선 하나.
+
+    - 종류 `blank` 는 선 없이 자리만. Qt 속성 `kind` 로도 둠 - QSS 가 `Line[kind="thick"]` 로 고름
+    - 굵기는 Qt 속성 `line_width`(px) - QSS `qproperty-line_width` 가 덮음
+    - 색은 QSS `color` - palette 의 글자 색으로 그림
+    - 선 방향으로 늘어남, 그 직각 방향은 굵기로 고정
+    """
 
     def __init__(self, kind: str = "thin", vertical: bool = False, parent: QWidget | None = None) -> None:
         """Args:

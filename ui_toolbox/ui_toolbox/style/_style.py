@@ -1,9 +1,4 @@
-"""공통 style - 토큰 하나에서 palette 와 style 객체가 나옴.
-
-- 토큰은 `이름 -> 값` 맵. 안 준 이름은 `TOKENS` 기본, 모르는 이름은 실패
-- palette 는 앱에 한 번(`app.Run`), style 객체는 root 의 `Fill` 에 `style` 로(`Main`)
-- `RULES` 의 값 글자 `{이름}` 은 토큰으로 채움
-"""
+"""공통 style - 토큰(`이름 -> 값` 맵) 하나에서 palette, style 객체, 배치 간격이 나옴."""
 
 from __future__ import annotations
 
@@ -11,7 +6,7 @@ from typing import Any
 
 from PySide6.QtGui import QColor, QPalette
 
-__all__ = ["PALETTE", "PALETTE_DISABLED", "RULES", "TOKENS", "Base", "Palette", "Tokens"]
+__all__ = ["PALETTE", "PALETTE_DISABLED", "RULES", "SPACE", "TOKENS", "Base", "Palette", "Space", "Tokens"]
 
 #: 기본 토큰.
 TOKENS: dict[str, Any] = {
@@ -22,7 +17,12 @@ TOKENS: dict[str, Any] = {
     "warn": "#ff5050",      "muted": "#888888",
     "surface": "#1a1a1a",   "border": "#333333",
     "disabled": "#666666",
+    "page_padding": 6,      "box_padding": 0,
+    "gap": 4,
 }
+
+#: 배치 토큰 - QSS 가 안 닿는 `QLayout` 의 가장자리, 간격(px).
+SPACE = ("page_padding", "box_padding", "gap")
 
 #: `QPalette` 역할 -> 토큰 이름.
 PALETTE: dict[str, str] = {
@@ -44,7 +44,7 @@ RULES: dict[str, dict[str, str]] = {
     "Readout": {"color": "{muted}"},
     "Fold QToolButton": {"text-align": "left", "font-weight": "bold", "border": "none"},
     'QSlider[empty="true"]::handle:horizontal': {"background": "{muted}"},
-    "Raster_editor QGraphicsView": {"background": "{surface}", "border": "1px solid {border}"},
+    "Raster_Editor QGraphicsView": {"background": "{surface}", "border": "1px solid {border}"},
 }
 
 
@@ -61,7 +61,7 @@ def Tokens(**over: Any) -> dict[str, Any]:
 
 
 def Palette(tokens: dict[str, Any]) -> QPalette:
-    """토큰 -> `QPalette`. 비활성 글자는 `PALETTE_DISABLED`."""
+    """토큰 -> `QPalette`. 비활성 글자는 `PALETTE_DISABLED`. 앱에 한 번 - `app.Run` 이 걺."""
     _p = QPalette()
     for _role, _name in PALETTE.items():
         _p.setColor(getattr(QPalette.ColorRole, _role), QColor(tokens[_name]))
@@ -73,3 +73,8 @@ def Palette(tokens: dict[str, Any]) -> QPalette:
 def Base(tokens: dict[str, Any]) -> dict[str, dict[str, str]]:
     """토큰 -> 공통 style 객체. `Fill` 의 `style` 로 씀."""
     return {_sel: {_k: _v.format(**tokens) for _k, _v in _props.items()} for _sel, _props in RULES.items()}
+
+
+def Space(tokens: dict[str, Any]) -> dict[str, int]:
+    """토큰 -> 배치 가장자리, 간격. `Fill` 의 `space` 로 씀."""
+    return {_name: tokens[_name] for _name in SPACE}

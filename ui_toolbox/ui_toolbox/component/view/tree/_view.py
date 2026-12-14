@@ -1,11 +1,4 @@
-"""tree 보기 - JSON 꼴 문서 하나를 key, 값 두 칸으로. `QTreeWidget` 바로 상속, model 없음 - 문서 하나라 행이 적음.
-
-- dict 는 자식 노드, 목록은 순번 0, 1, 2 를 key 로 원소마다 자식 노드. 값 칸에 원소 수 - dict `{n}`, 목록 `[n]`
-- 깊이 `depth` 까지 펼침. 맨 위 키가 1 단. 그보다 깊은 dict, 목록은 원소 수만
-- 목록 안의 목록은 값 칸에 한 줄 - 처음 셋, 줄임표, 마지막 하나
-- 원소가 모두 dict 인 목록은 안 펼침 - 원소 수만
-- 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page
-"""
+"""tree 보기 - JSON 꼴 문서 하나를 key, 값 두 칸으로. `QTreeWidget` 바로 상속, model 없음 - 문서 하나라 행이 적음."""
 
 from __future__ import annotations
 
@@ -14,7 +7,7 @@ from typing import Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem, QWidget
 
-__all__ = ["Tree_view"]
+__all__ = ["Tree_View"]
 
 #: 노드가 드는 값의 자리 - 더블클릭이 보낼 것.
 _VALUE = Qt.ItemDataRole.UserRole
@@ -43,8 +36,14 @@ def _records(value: list) -> bool:
     return bool(value) and all(isinstance(_v, dict) for _v in value)
 
 
-class Tree_view(QTreeWidget):
+class Tree_View(QTreeWidget):
     """JSON 꼴 문서 하나.
+
+    - dict 는 자식 노드, 목록은 순번 0, 1, 2 를 key 로 원소마다 자식 노드. 값 칸에 원소 수 - dict `{n}`, 목록 `[n]`
+    - 깊이 `depth` 까지 펼침. 맨 위 키가 1 단. 그보다 깊은 dict, 목록은 원소 수만
+    - 목록 안의 목록은 값 칸에 한 줄 - 처음 셋, 줄임표, 마지막 하나
+    - 원소가 모두 dict 인 목록은 안 펼침 - 원소 수만
+    - 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page
 
     Attributes:
         double_clicked: 노드 더블클릭. `(그 노드의 key 글자, 그 노드의 값)`
@@ -70,7 +69,7 @@ class Tree_view(QTreeWidget):
         self.setHeaderLabels(["key", "값"])
         self.itemDoubleClicked.connect(self._on_double)
 
-    def set_doc(self, doc: dict) -> None:
+    def Set_doc(self, doc: dict) -> None:
         """문서를 갈아끼움. 깊이까지 펼친 채로.
 
         Raises:

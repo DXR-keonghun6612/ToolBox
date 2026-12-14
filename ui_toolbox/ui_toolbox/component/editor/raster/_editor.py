@@ -1,6 +1,6 @@
 """raster 편집기 - 영상 보기와 편집을 하나로. 도구가 없으면 보기.
 
-보기(확대, 이동, 자르기, 층)는 [`_view`](_view.py), 도구 연결은 [`Editor_base`](../_base.py).
+보기(확대, 이동, 자르기, 층)는 [`_view`](_view.py), 도구 연결은 [`Editor_Base`](../_base.py).
 """
 
 from __future__ import annotations
@@ -9,19 +9,19 @@ import numpy as np
 from PySide6.QtCore import QRectF, Signal
 from PySide6.QtWidgets import QGraphicsItem, QWidget
 
-from .._base import Draw_tool, Editor_base
+from .._base import Draw_Tool, Editor_Base
 from ._preview import Preview
-from ._shape import Shape_tool
-from ._stroke import Stroke_tool
+from ._shape import Shape_Tool
+from ._stroke import Stroke_Tool
 from ._view import _View
 
 #: 올가미 미리보기 층의 z - 다른 층보다 위.
 _LASSO_Z = 1_000.0
 
-__all__ = ["Raster_editor"]
+__all__ = ["Raster_Editor"]
 
 
-class Raster_editor(Editor_base):
+class Raster_Editor(Editor_Base):
     """영상 한 장 + 겹침 층 + 도구. 좌표는 원본 픽셀 `(x, y)`, `D = 2`.
 
     Attributes:
@@ -29,7 +29,7 @@ class Raster_editor(Editor_base):
         zoom_changed: 유효 배율. `0.0` 은 맞춤.
     """
 
-    TOOL_TYPES: tuple[type[Draw_tool], ...] = (Shape_tool, Stroke_tool)
+    TOOL_TYPES: tuple[type[Draw_Tool], ...] = (Shape_Tool, Stroke_Tool)
 
     hovered      = Signal(object)
     zoom_changed = Signal(float)
@@ -62,62 +62,62 @@ class Raster_editor(Editor_base):
     def _show_lasso(self, points: list[tuple[float, ...]] | None) -> None:
         """올가미 - 경로 이중 외곽선. 안쪽은 그대로."""
         if points is None:
-            self._lasso_preview.clear()
+            self._lasso_preview.Clear()
             return
-        self._lasso_preview.outline(points, closed=False)
+        self._lasso_preview.Outline(points, closed=False)
 
-    def image(self) -> np.ndarray | None:
-        """지금 영상 배열 - `set_image` 가 받은 그대로. 없으면 None."""
-        return self._view.image()
+    def Image(self) -> np.ndarray | None:
+        """지금 영상 배열 - `Set_image` 가 받은 그대로. 없으면 None."""
+        return self._view.Image()
 
     # ── 영상, 층 ──────────────────────────────────────────────────────────────
-    def set_image(self, image: np.ndarray, keep_view: bool = False) -> None:
+    def Set_image(self, image: np.ndarray, keep_view: bool = False) -> None:
         """영상을 바꿈. gray uint8 / uint16, BGR / BGRA uint8. `keep_view` 이고 크기가 같으면 위치, 배율 유지, 아니면 맞춤으로."""
-        self._view.set_image(image, keep_view)
+        self._view.Set_image(image, keep_view)
 
-    def clear_image(self) -> None:
-        self._view.clear_image()
+    def Clear_image(self) -> None:
+        self._view.Clear_image()
 
-    def crop(self) -> QRectF | None:
+    def Crop(self) -> QRectF | None:
         """보이는 범위. 없으면 None."""
-        return self._view.crop()
+        return self._view.Crop()
 
-    def set_crop(self, rect: tuple[int, int, int, int] | None) -> None:
+    def Set_crop(self, rect: tuple[int, int, int, int] | None) -> None:
         """보이는 범위 `(x, y, w, h)` - 원본 픽셀. None 이면 영상 전체. 맞춤으로 돌아감."""
-        self._view.set_crop(rect)
+        self._view.Set_crop(rect)
 
-    def source_size(self) -> tuple[int, int] | None:
+    def Source_size(self) -> tuple[int, int] | None:
         """지금 영상 `(H, W)`. 없으면 None."""
-        return self._view.source_size()
+        return self._view.Source_size()
 
-    def add_layer(self, item: QGraphicsItem, z: float) -> None:
+    def Add_layer(self, item: QGraphicsItem, z: float) -> None:
         """층 하나를 얹음. `z` 가 클수록 위. 영상은 0.
 
         Raises:
             ValueError: `z` 가 0 이하일 때 - 영상 아래로 감.
         """
-        self._view.add_layer(item, z)
+        self._view.Add_layer(item, z)
 
     # ── 확대 ──────────────────────────────────────────────────────────────────
-    def is_fit(self) -> bool:
-        return self._view.is_fit()
+    def Is_fit(self) -> bool:
+        return self._view.Is_fit()
 
-    def effective_zoom(self) -> float:
+    def Effective_zoom(self) -> float:
         """지금 배율 - 화면 px / 원본 px."""
-        return self._view.effective_zoom()
+        return self._view.Effective_zoom()
 
-    def set_zoom(self, zoom: float) -> None:
+    def Set_zoom(self, zoom: float) -> None:
         """절대 배율. 범위로 자름."""
-        self._view.set_zoom(zoom)
+        self._view.Set_zoom(zoom)
 
-    def reset_zoom(self) -> None:
+    def Reset_zoom(self) -> None:
         """영상 전체가 보이게 맞춤."""
-        self._view.reset_zoom()
+        self._view.Reset_zoom()
 
-    def center_on(self, x: float, y: float) -> None:
+    def Center_on(self, x: float, y: float) -> None:
         """원본 픽셀 `(x, y)` 를 가운데로."""
         self._view.centerOn(x, y)
 
-    def focus(self, x: int, y: int, w: int, h: int, pad: float) -> None:
+    def Focus(self, x: int, y: int, w: int, h: int, pad: float) -> None:
         """원본 영역 `(x, y, w, h)` 를 가운데로. 맞춤이거나 영역이 화면에 안 들어가면 영역 +- 크기 x `pad` 에 맞춰 확대."""
-        self._view.focus(x, y, w, h, pad)
+        self._view.Focus(x, y, w, h, pad)

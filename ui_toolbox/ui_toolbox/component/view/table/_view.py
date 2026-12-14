@@ -1,17 +1,4 @@
-"""table 보기 - 거르기 줄 + 표. 머리글이 분명한 행 dict 목록(CSV 꼴)을 칸 선언대로. JSON 꼴 문서는 tree.
-
-칸 선언은 config 가 줌 - 데이터가 안 듦. 머리글 글자는 칸 이름. 칸 편집은 Qt 기본 편집기, `editable` 기본 거짓.
-파일을 안 읽음 - 받은 것을 쓸 꼴로 바꾸는 것은 page.
-
-여럿 선택 - Ctrl 로 하나씩, Shift 로 구간. 선택한 자리들은 `selection`, 마지막에 짚은 하나는 `current`.
-선택, 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page.
-
-행 위 오른쪽 클릭이 메뉴 `menu` - 항목은 소비처가 넣고 뺌, 비면 안 뜸. `export_action`(`CSV 내보내기`)도 그 항목 하나.
-CSV 는 선택한 행을, 선택한 것이 없으면 보이는 행 전부. 칸은 보이는 칸. 내보내기 자체는 `_export`.
-
-칸 폭은 `_header` - 표 폭, 내용 맞춤 칸 폭이 바뀔 때 다시 맞춤. 숨긴 칸(`set_hidden`)은 나눔에서 빠짐. 내용 맞춤이 재는 행은
-model 이 보이는 행(거르기, 정렬 뒤) - 걸러진 행은 안 잼. 몇 행을 잴지는 `fit_rows`.
-"""
+"""table 보기 - 거르기 줄 + 표. 머리글이 분명한 행 dict 목록(CSV 꼴)을 칸 선언대로. JSON 꼴 문서는 tree."""
 
 from __future__ import annotations
 
@@ -33,13 +20,21 @@ from PySide6.QtWidgets import (
 from ._column import Check_names
 from ._export import EXPORT, Export, Pick_columns, Write_csv
 from ._header import Fit_columns, Is_content, Shown_columns, Size_columns
-from ._model import Table_model
+from ._model import Table_Model
 
-__all__ = ["Table_view"]
+__all__ = ["Table_View"]
 
 
-class Table_view(QWidget):
+class Table_View(QWidget):
     """CSV 꼴 행 목록 하나.
+
+    - 칸 선언은 config 가 줌 - 데이터가 안 듦. 머리글 글자는 칸 이름. 칸 편집은 Qt 기본 편집기, `editable` 기본 거짓
+    - 파일을 안 읽음 - 받은 것을 쓸 꼴로 바꾸는 것은 page
+    - 여럿 선택 - Ctrl 로 하나씩, Shift 로 구간. 선택한 자리들은 `Selection`, 마지막에 짚은 하나는 `Current`
+    - 선택, 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page
+    - `menu` 는 비면 안 뜸. CSV 는 선택한 행을, 선택한 것이 없으면 보이는 행 전부. 칸은 보이는 칸. 내보내기 자체는 `_export`
+    - 칸 폭은 `_header` - 표 폭, 내용 맞춤 칸 폭이 바뀔 때 다시 맞춤. 숨긴 칸(`Set_hidden`)은 나눔에서 빠짐. 내용 맞춤이
+      재는 행은 model 이 보이는 행(거르기, 정렬 뒤)
 
     Attributes:
         selected: 마지막에 짚은 행의 원본 자리. 선택한 것이 없으면 `-1`
@@ -70,7 +65,7 @@ class Table_view(QWidget):
         if fit_rows < -1:
             raise ValueError(f"fit_rows must be -1 or more - got {fit_rows}")
         super().__init__(parent)
-        self._model = Table_model(columns, self)
+        self._model = Table_Model(columns, self)
 
         self._view = QTreeView()
         self._view.setModel(self._model)
@@ -88,7 +83,7 @@ class Table_view(QWidget):
         self._refit.timeout.connect(lambda: Fit_columns(self._view))
         _header.sectionResized.connect(self._on_section_resized)
         self._view.viewport().installEventFilter(self)
-        Size_columns(self._view, self._model.columns())
+        Size_columns(self._view, self._model.Columns())
         Fit_columns(self._view)
 
         self.menu = QMenu(self)
@@ -112,10 +107,10 @@ class Table_view(QWidget):
         self._filter = QLineEdit()
         self._filter.setPlaceholderText("필터링 (* 여러 자, ? 한 자)")
         self._filter.setClearButtonEnabled(True)
-        self._filter.textChanged.connect(self._model.filter)
+        self._filter.textChanged.connect(self._model.Filter)
         _reset = QPushButton("초기화")
         _reset.setToolTip("필터링과 정렬을 풀어 원본 순서로")
-        _reset.clicked.connect(self.reset)
+        _reset.clicked.connect(self.Reset)
         _row = QHBoxLayout()
         _row.setContentsMargins(0, 0, 0, 0)
         _row.addWidget(self._filter, stretch=1)
@@ -123,59 +118,59 @@ class Table_view(QWidget):
         return _row
 
     # ── 데이터 ────────────────────────────────────────────────────────────────
-    def set_rows(self, rows: list[dict]) -> None:
+    def Set_rows(self, rows: list[dict]) -> None:
         """행 전체를 갈아끼움. 선택이 풀림. 신호 안 냄."""
-        self._model.set_rows(rows)
+        self._model.Set_rows(rows)
 
-    def update_rows(self, changes: dict[int, dict]) -> None:
+    def Update_rows(self, changes: dict[int, dict]) -> None:
         """원본 자리 -> 새 행으로 갈아끼움. 선택은 원본 행을 따라감. 신호 안 냄.
 
         Raises:
             IndexError: 없는 원본 자리.
             TypeError, ValueError: 값이 칸 타입과 어긋날 때 - 하나도 안 바꿈.
         """
-        self._model.update_rows(changes)
+        self._model.Update_rows(changes)
 
-    def extend(self, rows: list[dict]) -> None:
+    def Extend(self, rows: list[dict]) -> None:
         """행을 끝에 붙임. 리셋이 없어 선택이 안 풀림. 신호 안 냄."""
-        self._model.extend(rows)
+        self._model.Extend(rows)
 
-    def rows(self) -> list[dict]:
+    def Rows(self) -> list[dict]:
         """원본 순서의 행들 (사본)."""
-        return self._model.rows()
+        return self._model.Rows()
 
-    def reset(self) -> None:
+    def Reset(self) -> None:
         """거르기와 정렬을 풀어 원본 순서로."""
         if self._filter is not None:
             self._filter.clear()                    # textChanged 가 model 의 거르기를 비움
         self._model.sort(-1)
 
     # ── 선택 ──────────────────────────────────────────────────────────────────
-    def current(self) -> int:
+    def Current(self) -> int:
         """마지막에 짚은 행의 원본 자리. 없으면 `-1`. 여럿을 선택해도 하나."""
         _index = self._view.currentIndex()
-        return self._model.source(_index.row()) if _index.isValid() else -1
+        return self._model.Source(_index.row()) if _index.isValid() else -1
 
-    def selection(self) -> list[int]:
+    def Selection(self) -> list[int]:
         """선택한 행들의 원본 자리. 보이는 순서. 없으면 빈 목록."""
         _shown = sorted({_i.row() for _i in self._view.selectionModel().selectedRows()})
-        return [self._model.source(_r) for _r in _shown]
+        return [self._model.Source(_r) for _r in _shown]
 
-    def shown_rows(self) -> list[int]:
+    def Shown_rows(self) -> list[int]:
         """보이는 행 전부의 원본 자리. 거르기 · 정렬이 걸린 그대로."""
-        return [self._model.source(_r) for _r in range(self._model.rowCount())]
+        return [self._model.Source(_r) for _r in range(self._model.rowCount())]
 
-    def select(self, at: int) -> None:
-        """그 원본 자리의 행 하나를 선택 - `select_rows([at])`."""
-        self.select_rows([at])
+    def Select(self, at: int) -> None:
+        """그 원본 자리의 행 하나를 선택 - `Select_rows([at])`."""
+        self.Select_rows([at])
 
-    def select_rows(self, ats: list[int], notify: bool = True) -> None:
+    def Select_rows(self, ats: list[int], notify: bool = True) -> None:
         """원본 자리들의 행을 선택 - 앞의 선택은 풀림, 안 보이는 행은 건너뜀. 짚은 행은 첫 것(없으면 그대로).
 
         Args:
             notify: `selected` 를 내나. 코드가 선택한 것을 되받지 않으려면 거짓.
         """
-        _rows = [_r for _r in (self._model.shown(_at) for _at in ats) if _r >= 0]
+        _rows = [_r for _r in (self._model.Shown(_at) for _at in ats) if _r >= 0]
         _last = self._model.columnCount() - 1
         _pick = QItemSelection()
         for _r in _rows:
@@ -191,24 +186,24 @@ class Table_view(QWidget):
     def _on_header(self, section: int) -> None:
         """머리글 클릭. Shift 면 다른 칸의 정렬을 둠."""
         _shift = QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier
-        self._model.cycle(section, keep=bool(_shift))
+        self._model.Cycle(section, keep=bool(_shift))
 
     def _on_selection(self, *_args) -> None:
-        self.selected.emit(self.current())
+        self.selected.emit(self.Current())
 
     def _on_double(self, index: QModelIndex) -> None:
-        _col = self._model.columns()[index.column()]
-        self.double_clicked.emit(self._model.source(index.row()), _col["name"])
+        _col = self._model.Columns()[index.column()]
+        self.double_clicked.emit(self._model.Source(index.row()), _col["name"])
 
     # ── 칸 숨기기, 폭 ─────────────────────────────────────────────────────────
-    def set_hidden(self, names: set[str]) -> None:
+    def Set_hidden(self, names: set[str]) -> None:
         """그 이름의 칸을 숨기고 나머지는 보임. 보이는 칸이 표 폭을 나눔.
 
         Raises:
             KeyError: 없는 칸 이름일 때.
             ValueError: 칸을 다 숨길 때.
         """
-        _titles = self._model.titles()
+        _titles = self._model.Titles()
         Check_names(_titles, names)
         if set(_titles) <= set(names):
             raise ValueError("cannot hide every column")
@@ -235,8 +230,8 @@ class Table_view(QWidget):
 
     def _export_rows(self) -> tuple[list[int], bool]:
         """내보낼 행의 원본 자리, 선택한 것인가. 선택한 것이 없으면 보이는 행 전부."""
-        _chosen = self.selection()
-        return (_chosen, True) if _chosen else (self.shown_rows(), False)
+        _chosen = self.Selection()
+        return (_chosen, True) if _chosen else (self.Shown_rows(), False)
 
     def _sync_export(self) -> None:
         """메뉴가 뜨기 전 - `CSV 내보내기` 의 글자와 켜짐을 지금 행 수에."""
@@ -244,7 +239,7 @@ class Table_view(QWidget):
         self.export_action.setText(f"{EXPORT} - {'선택한' if _chosen else '보이는'} {len(_at)} 행")
         self.export_action.setEnabled(bool(_at))
 
-    def write_csv(self, path: str | Path, at: list[int] | None = None, columns: list[str] | None = None) -> int:
+    def Write_csv(self, path: str | Path, at: list[int] | None = None, columns: list[str] | None = None) -> int:
         """원본 자리 `at` 의 행을 csv 로 쓰고 쓴 행 수를 냄. 안 주면 보이는 행 전부.
 
         `columns` 는 쓸 칸 이름 - 표 차례로 씀. 안 주면 보이는 칸 전부.
@@ -254,7 +249,7 @@ class Table_view(QWidget):
             OSError: 못 씀.
         """
         _keep = Pick_columns(self._model, columns, Shown_columns(self._view))
-        return Write_csv(self._model, path, self.shown_rows() if at is None else at, _keep)
+        return Write_csv(self._model, path, self.Shown_rows() if at is None else at, _keep)
 
     def _on_export(self) -> None:
         """칸 선택 -> 저장 대화상자 -> csv. 행은 거르기 · 정렬이 걸린 그대로, 칸은 보이는 칸."""

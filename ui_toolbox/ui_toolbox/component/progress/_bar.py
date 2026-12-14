@@ -7,17 +7,17 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QProgressBar, QWidget
 
-__all__ = ["Progress_bar"]
+__all__ = ["Progress_Bar"]
 
 
-class Progress_bar(QProgressBar):
+class Progress_Bar(QProgressBar):
     """수와 글자를 보이는 막대. 전체를 모르면 불확정 막대, 알면 채워지는 막대."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.report(0, 1)
+        self.Report(0, 1)
 
-    def report(self, done: int, total: int, text: str = "") -> None:
+    def Report(self, done: int, total: int, text: str = "") -> None:
         """수와 글자를 보임.
 
         Args:

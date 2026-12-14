@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-__all__ = ["Float_slider", "Float_spin", "Int_slider", "Int_spin"]
+__all__ = ["Float_Slider", "Float_Spin", "Int_Slider", "Int_Spin"]
 
 #: 빈 값일 때 슬라이더에 거는 Qt 속성. style selector `QSlider[empty="true"]` 가 흐리게.
 EMPTY = "empty"
@@ -66,7 +66,7 @@ def _blank(text: str, empty: str | None) -> bool:
     return empty is not None and not text.strip()
 
 
-class Int_spin(QSpinBox):
+class Int_Spin(QSpinBox):
     """정수 하나 - 스핀.
 
     Attributes:
@@ -88,11 +88,11 @@ class Int_spin(QSpinBox):
         super().__init__(parent)
         self._empty = empty
         _range(self, min, max, step, empty)
-        self.set_value(default)
+        self.Set_value(default)
         self.valueChanged.connect(self._on_changed)
 
     def _on_changed(self, _raw: int) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def validate(self, text: str, pos: int):
         if _blank(text, self._empty):
@@ -102,14 +102,14 @@ class Int_spin(QSpinBox):
     def valueFromText(self, text: str) -> int:
         return self.minimum() if _blank(text, self._empty) else super().valueFromText(text)
 
-    def value(self) -> int | None:
-        return _read(self, QSpinBox.value(self), self._empty)
+    def Value(self) -> int | None:
+        return _read(self, self.value(), self._empty)
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         _write(self, value, self._empty, int)
 
 
-class Float_spin(QDoubleSpinBox):
+class Float_Spin(QDoubleSpinBox):
     """실수 하나 - 스핀.
 
     Attributes:
@@ -134,11 +134,11 @@ class Float_spin(QDoubleSpinBox):
         self._empty = empty
         self.setDecimals(decimals)      # 범위보다 먼저 - 범위가 이 자릿수로 반올림됨
         _range(self, min, max, step, empty)
-        self.set_value(default)
+        self.Set_value(default)
         self.valueChanged.connect(self._on_changed)
 
     def _on_changed(self, _raw: float) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def validate(self, text: str, pos: int):
         if _blank(text, self._empty):
@@ -148,10 +148,10 @@ class Float_spin(QDoubleSpinBox):
     def valueFromText(self, text: str) -> float:
         return self.minimum() if _blank(text, self._empty) else super().valueFromText(text)
 
-    def value(self) -> float | None:
-        return _read(self, QDoubleSpinBox.value(self), self._empty)
+    def Value(self) -> float | None:
+        return _read(self, self.value(), self._empty)
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         _write(self, value, self._empty, float)
 
 
@@ -223,7 +223,7 @@ class _Slider_spin(QWidget):
 
     value_changed = Signal(object)
 
-    def __init__(self, spin: Int_spin | Float_spin, positions: int,
+    def __init__(self, spin: Int_Spin | Float_Spin, positions: int,
                  snaps: list[int] | None, parent: QWidget | None) -> None:
         """Args:
         spin: 값을 드는 스핀.
@@ -256,7 +256,7 @@ class _Slider_spin(QWidget):
 
     def _follow(self) -> None:
         """슬라이더를 스핀 값에 맞춤. 신호 안 냄."""
-        _v = self._spin.value()
+        _v = self._spin.Value()
         self._slider.blockSignals(True)
         self._slider.setValue(0 if _v is None else self._position(_v))
         self._slider.blockSignals(False)
@@ -271,27 +271,27 @@ class _Slider_spin(QWidget):
         # 스냅이 이 신호 안에서 자리를 옮김 - 지난 자리로 온 바깥 호출은 버림
         if position != self._slider.value():
             return
-        self._spin.set_value(self._value_at(position))
+        self._spin.Set_value(self._value_at(position))
         self._follow()
         self._emit()
 
     def _on_pressed(self) -> None:
         # 빈 값에서 하한 자리를 누르면 valueChanged 가 안 남 - 그 자리 값으로 채움
-        if self._spin.value() is None:
+        if self._spin.Value() is None:
             self._on_slider(self._slider.value())
 
     def _emit(self) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
-    def value(self) -> Any:
-        return self._spin.value()
+    def Value(self) -> Any:
+        return self._spin.Value()
 
-    def set_value(self, value) -> None:
-        self._spin.set_value(value)
+    def Set_value(self, value) -> None:
+        self._spin.Set_value(value)
         self._follow()
 
 
-class Int_slider(_Slider_spin):
+class Int_Slider(_Slider_spin):
     """정수 하나 - 슬라이더 + 스핀."""
 
     def __init__(self, min: int, max: int, default: int | None, step: int = 1,
@@ -308,7 +308,7 @@ class Int_slider(_Slider_spin):
         """
         self._min = min
         self._step = step
-        super().__init__(Int_spin(min, max, default, step, empty),
+        super().__init__(Int_Spin(min, max, default, step, empty),
                          (max - min) // step,
                          [(_s - min) // step for _s in snaps or []], parent)
 
@@ -319,7 +319,7 @@ class Int_slider(_Slider_spin):
         return self._min + position * self._step
 
 
-class Float_slider(_Slider_spin):
+class Float_Slider(_Slider_spin):
     """실수 하나 - 슬라이더 한 칸을 `step` 으로 잘라 씀 + 스핀."""
 
     def __init__(self, min: float, max: float, default: float | None, step: float = 0.05,
@@ -336,7 +336,7 @@ class Float_slider(_Slider_spin):
         """
         self._min = min
         self._step = step
-        super().__init__(Float_spin(min, max, default, step, decimals, empty),
+        super().__init__(Float_Spin(min, max, default, step, decimals, empty),
                          round((max - min) / step), None, parent)
 
     def _position(self, value: float) -> int:

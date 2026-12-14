@@ -1,12 +1,4 @@
-"""raster 보기 - 영상 한 장과 겹침 층, 확대 / 이동, 포인터를 원본 픽셀 좌표로. `Raster_editor` 의 캔버스.
-
-- 장면 좌표 = 원본 픽셀. 픽셀 `(x, y)` 는 `[x, x + 1) x [y, y + 1)`. 좌표는 실수로 냄 - 정수 격자는 쓰는 쪽이 자름
-- 확대 / 이동은 보기 변환만 - 영상, 층을 다시 그리지 않음. 휠 = 커서 자리 고정 확대, 가운데 버튼 / Ctrl + 왼쪽 드래그 = 이동
-- 포인터 신호는 늘 냄 - 막는 것은 편집기
-- 층은 `QGraphicsItem` - `add_layer` 의 z 차례로 겹침
-- 영상을 바꾸면 맞춤(fit)으로 돌아감 - `keep_view` 면 크기가 같을 때 위치, 배율 유지. 창 크기가 바뀌면 맞춤일 때만 다시 맞춤
-- `set_crop` : 보이는 범위만 제한 - 영상, 좌표는 그대로 원본 픽셀. 범위 밖은 바탕색으로 덮고 포인터는 범위 안으로 자름
-"""
+"""raster 보기 - 영상 한 장과 겹침 층, 확대 / 이동, 포인터를 원본 픽셀 좌표로. `Raster_Editor` 의 캔버스."""
 
 from __future__ import annotations
 
@@ -21,13 +13,13 @@ from PySide6.QtWidgets import (
     QGraphicsView,
 )
 
-__all__ = ["STEP", "ZOOM_MAX", "ZOOM_MIN", "to_qimage"]
+__all__ = ["STEP", "ZOOM_MAX", "ZOOM_MIN", "To_qimage"]
 
 #: 휠 한 칸 배율, 배율 범위
 STEP, ZOOM_MIN, ZOOM_MAX = 1.15, 0.02, 64.0
 
 
-def to_qimage(image: np.ndarray) -> QImage:
+def To_qimage(image: np.ndarray) -> QImage:
     """gray `(H, W)` uint8 / uint16, BGR `(H, W, 3)` / BGRA `(H, W, 4)` uint8 -> `QImage`. 픽셀을 복사함 - 원본 배열과 안 묶임.
 
     Raises:
@@ -50,6 +42,13 @@ def to_qimage(image: np.ndarray) -> QImage:
 
 class _View(QGraphicsView):
     """영상 장면과 그 보기. 포인터를 원본 픽셀 좌표로 냄.
+
+    - 장면 좌표 = 원본 픽셀. 픽셀 `(x, y)` 는 `[x, x + 1) x [y, y + 1)`. 좌표는 실수로 냄 - 정수 격자는 쓰는 쪽이 자름
+    - 확대 / 이동은 보기 변환만 - 영상, 층을 다시 그리지 않음. 휠 = 커서 자리 고정 확대, 가운데 버튼 / Ctrl + 왼쪽 드래그 = 이동
+    - 포인터 신호는 늘 냄 - 막는 것은 편집기
+    - 층은 `QGraphicsItem` - `Add_layer` 의 z 차례로 겹침
+    - 영상을 바꾸면 맞춤(fit)으로 돌아감 - `keep_view` 면 크기가 같을 때 위치, 배율 유지. 창 크기가 바뀌면 맞춤일 때만 다시 맞춤
+    - `Set_crop` 은 보이는 범위만 제한 - 영상, 좌표는 그대로 원본 픽셀. 범위 밖은 바탕색으로 덮고 포인터는 범위 안으로 자름
 
     Attributes:
         pressed: 좌클릭 `(x, y)`.
@@ -88,8 +87,8 @@ class _View(QGraphicsView):
         self.setMinimumSize(160, 120)
 
     # ── 영상, 층 ──────────────────────────────────────────────────────────────
-    def set_image(self, image: np.ndarray, keep_view: bool) -> None:
-        q = to_qimage(image)
+    def Set_image(self, image: np.ndarray, keep_view: bool) -> None:
+        q = To_qimage(image)
         self._image.setPixmap(QPixmap.fromImage(q))
         self._array = image
         same = self._size == (q.height(), q.width())
@@ -97,57 +96,57 @@ class _View(QGraphicsView):
         if keep_view and same:
             return
         self._apply_range()
-        self.reset_zoom()
+        self.Reset_zoom()
 
-    def clear_image(self) -> None:
+    def Clear_image(self) -> None:
         self._image.setPixmap(QPixmap())
         self._size = None
         self._array = None
 
-    def image(self) -> np.ndarray | None:
+    def Image(self) -> np.ndarray | None:
         return self._array
 
-    def crop(self) -> QRectF | None:
+    def Crop(self) -> QRectF | None:
         return self._crop
 
-    def set_crop(self, rect: tuple[int, int, int, int] | None) -> None:
+    def Set_crop(self, rect: tuple[int, int, int, int] | None) -> None:
         crop = None if rect is None else QRectF(*rect)
         if crop == self._crop:
             return
         self._crop = crop
         if self._size is not None:
             self._apply_range()
-            self.reset_zoom()
+            self.Reset_zoom()
         self.viewport().update()
 
     def _apply_range(self) -> None:
         h, w = self._size
         self._scene.setSceneRect(self._crop if self._crop is not None else QRectF(0, 0, w, h))
 
-    def source_size(self) -> tuple[int, int] | None:
+    def Source_size(self) -> tuple[int, int] | None:
         return self._size
 
-    def add_layer(self, item: QGraphicsItem, z: float) -> None:
+    def Add_layer(self, item: QGraphicsItem, z: float) -> None:
         if z <= 0:
             raise ValueError(f"z {z} - must be above the image (0)")
         item.setZValue(z)
         self._scene.addItem(item)
 
     # ── 확대 ──────────────────────────────────────────────────────────────────
-    def is_fit(self) -> bool:
+    def Is_fit(self) -> bool:
         return self._fit
 
-    def effective_zoom(self) -> float:
+    def Effective_zoom(self) -> float:
         return self.transform().m11()
 
-    def set_zoom(self, zoom: float) -> None:
+    def Set_zoom(self, zoom: float) -> None:
         z = max(ZOOM_MIN, min(ZOOM_MAX, zoom))
         t = self.transform()
         self.setTransform(t.scale(z / t.m11(), z / t.m11()))
         self._fit = False
         self.zoom_changed.emit(z)
 
-    def reset_zoom(self) -> None:
+    def Reset_zoom(self) -> None:
         if self._size is None:
             return
         self.resetTransform()
@@ -155,12 +154,12 @@ class _View(QGraphicsView):
         self._fit = True
         self.zoom_changed.emit(0.0)
 
-    def focus(self, x: int, y: int, w: int, h: int, pad: float) -> None:
+    def Focus(self, x: int, y: int, w: int, h: int, pad: float) -> None:
         seen = self.mapToScene(self.viewport().rect()).boundingRect()
         if self._fit or w > seen.width() or h > seen.height():
             m = max(w, h) * pad
             self.fitInView(QRectF(x - m, y - m, w + 2 * m, h + 2 * m), Qt.AspectRatioMode.KeepAspectRatio)
-            self.set_zoom(max(ZOOM_MIN, min(ZOOM_MAX, self.effective_zoom())))
+            self.Set_zoom(max(ZOOM_MIN, min(ZOOM_MAX, self.Effective_zoom())))
         self.centerOn(x + w / 2, y + h / 2)
 
     # ── Qt 이벤트 ─────────────────────────────────────────────────────────────
@@ -175,7 +174,7 @@ class _View(QGraphicsView):
 
     def wheelEvent(self, event):
         before = self.mapToScene(event.position().toPoint())
-        self.set_zoom(self.effective_zoom() * (STEP if event.angleDelta().y() > 0 else 1.0 / STEP))
+        self.Set_zoom(self.Effective_zoom() * (STEP if event.angleDelta().y() > 0 else 1.0 / STEP))
         d = self.mapToScene(event.position().toPoint()) - before
         self.translate(d.x(), d.y())
 
@@ -217,7 +216,7 @@ class _View(QGraphicsView):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self._fit:
-            self.reset_zoom()
+            self.Reset_zoom()
 
     def _point(self, event) -> tuple[float, float] | None:
         """이벤트 자리 -> 원본 픽셀 좌표. 영상 밖은 영상 안으로 자름. 영상 없으면 None."""

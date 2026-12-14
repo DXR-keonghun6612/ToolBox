@@ -1,0 +1,75 @@
+# 실패 경우 - key 가 경우 이름, 값이 root node 하나. 받는 위젯은 test 가 정함(대개 빈 Popup)
+
+# root
+root_object_type: {object_type: Popup}
+layout_not_a_layout: {layout: qt_QLabel}
+items_without_layout:
+  items: {part: {object_type: qt_QVBoxLayout}}
+component_under_root:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QLabel}}
+
+# node 칸, 이름
+unknown_field: {layout: qt_QVBoxLayout, size: 1}
+args_type:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QVBoxLayout, args: [1]}}
+unregistered:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: Nothing}}
+not_in_pyside:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_Nothing}}
+child_without_object_type:
+  layout: qt_QVBoxLayout
+  items: {part: {args: {}}}
+layout_on_non_window:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QVBoxLayout, layout: qt_QVBoxLayout}}
+parent_in_args:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QLabel, args: {parent: null}}}
+constructor_args:
+  layout: qt_QVBoxLayout
+  items:
+    part:
+      object_type: qt_QVBoxLayout
+      items: {inner: {object_type: qt_QLabel, args: {nope: 1}}}
+
+# key
+names_method:
+  layout: qt_QVBoxLayout
+  items: {Find: {object_type: qt_QVBoxLayout}}
+leading_underscore:
+  layout: qt_QVBoxLayout
+  items: {_x: {object_type: qt_QVBoxLayout}}
+items_on_leaf:
+  layout: qt_QVBoxLayout
+  items:
+    part:
+      object_type: qt_QVBoxLayout
+      items:
+        inner: {object_type: qt_QLabel, items: {x: {object_type: qt_QLabel}}}
+
+# link
+link_not_a_page:
+  link: {p: {object_type: qt_QDialog}}
+link_frame:
+  link: {p: {object_type: Popup}}
+link_with_layout:
+  link: {p: {object_type: Pick_Popup, layout: qt_QVBoxLayout}}
+
+# action
+unknown_place: {layout: qt_QVBoxLayout, action: {tool: {}}}
+duplicate_action:
+  layout: qt_QVBoxLayout
+  action: {menu: {a: {}}, context: {a: {}}}
+menu_bar_without_layout:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QSplitter, action: {menu: {a: {}}}}}
+
+# style
+selector_key_and_class:
+  layout: qt_QVBoxLayout
+  items: {Section: {object_type: qt_QVBoxLayout}}
+  style: {Section: {color: red}}

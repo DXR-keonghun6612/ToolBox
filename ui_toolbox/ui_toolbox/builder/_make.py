@@ -1,11 +1,4 @@
-"""짓기 - 이름 -> 클래스, 클래스 -> adapter, 부모를 주며 생성, root 와 popup 본문에 걸기, link 의 창.
-
-- 이름(`object_type`) - `qt_` 로 시작하면 PySide6 `QtWidgets`, page 틀(`Main`, `Popup`, `Progress_popup`)은 여기서, 나머지는
-  `component` 등록표
-- 없는 이름은 실패, 기본으로 안 물러남
-- adapter - 클래스 속성 `ADAPTER` 가 먼저, 다음은 Qt 표(`_qt`). 없으면 잎 - 자식을 안 받음
-- `parent` 는 builder 가 넣음 - config `args` 에 적으면 실패
-"""
+"""짓기 - 이름 -> 클래스, 클래스 -> adapter, 부모를 주며 생성, root 본문에 걸기. 없는 이름은 실패, 기본으로 안 물러남."""
 
 from __future__ import annotations
 
@@ -14,25 +7,19 @@ from contextlib import contextmanager
 
 from PySide6 import QtWidgets
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDialog, QMenu, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QMenu, QVBoxLayout, QWidget
+from python_toolbox.registry import Registry
 
-from .. import component
+from ..component import COMPONENTS
 from ..component.layout._adapter import Adapter
-from ..page._main import Main
-from ..page._popup import Popup
-from ..page._progress import Progress_popup
+from ..frame import PAGES
 from ._node import Action
-from ._qt import TABLE, Layout_adapter
+from ._qt import TABLE, Layout_Adapter
 
-__all__ = [
-    "PAGE", "QT", "Adapter_of", "At", "Find", "Find_at", "Install", "Is_class", "Make", "Make_menu", "Make_window",
-]
+__all__ = ["QT", "Adapter_of", "At", "Find", "Find_at", "Find_page", "Install", "Is_class", "Make", "Make_menu"]
 
 #: 이 접두가 붙으면 PySide6 에서 찾음.
 QT = "qt_"
-
-#: page 틀 - 등록표 없이 여기서 앎.
-PAGE: dict[str, type] = {"Main": Main, "Popup": Popup, "Progress_popup": Progress_popup}
 
 
 @contextmanager
@@ -59,11 +46,11 @@ def At(where: str, build: bool = False) -> Iterator[None]:
 
 # ── 찾기 ─────────────────────────────────────────────────────────────────────
 def Find(name: str) -> type:
-    """이름의 클래스.
+    """`items` 이름의 클래스 - Qt 위젯, Qt 배치, component.
 
     Raises:
         TypeError: 이름이 글자가 아닐 때.
-        KeyError: 없는 이름일 때, page 의 것과 component 이름이 겹칠 때.
+        KeyError: 없는 이름일 때.
     """
     if not isinstance(name, str):
         raise TypeError(f"class must be str - got {name!r}")
@@ -72,11 +59,7 @@ def Find(name: str) -> type:
         if not isinstance(_cls, type):
             raise KeyError(f"not in PySide6 QtWidgets: {name!r}")
         return _cls
-    if name in PAGE:
-        if _registered(name):
-            raise KeyError(f"name used by both page and component: {name!r}")
-        return PAGE[name]
-    return component.REGISTRY.Get(name)
+    return COMPONENTS.Get(name)
 
 
 def Find_at(name: str, where: str) -> type:
@@ -89,18 +72,29 @@ def Find_at(name: str, where: str) -> type:
         return Find(name)
 
 
-def _registered(name: str) -> bool:
-    """component 등록표에 있나 - `Registry` 는 `Get` 만 있어 실패로 판정."""
+def Find_page(name: str, where: str) -> type:
+    """`link` 이름의 popup page 클래스 - `PAGES` 만. 실패 글자에 node 자리를 붙임.
+
+    Raises:
+        KeyError: 등록 안 된 이름일 때.
+    """
+    with At(where):
+        return PAGES.Get(name)
+
+
+def _registered(registry: Registry, name: str) -> bool:
+    """등록표에 있나 - `Registry` 는 `Get` 만 있어 실패로 판정."""
     try:
-        component.REGISTRY.Get(name)
+        registry.Get(name)
     except KeyError:
         return False
     return True
 
 
 def Is_class(name: str) -> bool:
-    """클래스 이름인가 - Qt 위젯, page 의 것, component."""
-    return isinstance(getattr(QtWidgets, name, None), type) or name in PAGE or _registered(name)
+    """클래스 이름인가 - Qt 위젯, component, popup page."""
+    return (isinstance(getattr(QtWidgets, name, None), type)
+            or _registered(COMPONENTS, name) or _registered(PAGES, name))
 
 
 def Adapter_of(cls: type) -> type[Adapter] | None:
@@ -158,7 +152,7 @@ def Install(target: QWidget, cls: type, args: dict, where: str) -> tuple[QWidget
     _adapter = Adapter_of(cls)
     if _adapter is None:
         raise TypeError(f"{where}: class must hold children - got {cls.__name__}")
-    if issubclass(_adapter, Layout_adapter):
+    if issubclass(_adapter, Layout_Adapter):
         _rest, _own = _split(_adapter, args, where)
         with At(f"{where}: cannot build {cls.__name__}({args})", build=True):
             return _adapter.Install(target, cls, _rest, _own), _adapter
@@ -167,31 +161,6 @@ def Install(target: QWidget, cls: type, args: dict, where: str) -> tuple[QWidget
     _host = Make(cls, args, where, target)
     _lay.addWidget(_host)
     return _host, _adapter
-
-
-def Make_window(
-    cls: type, args: dict, layout: str, where: str,
-) -> tuple[QDialog, QWidget | None, type[Adapter] | None]:
-    """link 의 창 - 틀(`QDialog` 하위)을 `args` 로 짓고, `layout` 이 있으면 그 본문(`body`)에 배치를 걺.
-
-    Returns:
-        (창, 자식을 받을 위젯, 그 adapter). `layout` 이 비면 뒤의 둘은 None.
-
-    Raises:
-        TypeError: 틀이 `QDialog` 하위가 아닐 때, `layout` 을 받을 본문이 없을 때, 생성자가 인자를 안 받을 때.
-        ValueError: `Make` 와 같음.
-        KeyError: `layout` 이 없는 이름일 때.
-    """
-    if not issubclass(cls, QDialog):
-        raise TypeError(
-            f"{where}: a link is a window - object_type must be a QDialog class, got {cls.__name__}")
-    _pop = Make(cls, args, where, None)
-    if not layout:
-        return _pop, None, None
-    _body = getattr(_pop, "body", None)
-    if not isinstance(_body, QWidget):
-        raise TypeError(f"{where}.layout: {cls.__name__} has no body to hold a layout")
-    return (_pop, *Install(_body, Find_at(layout, f"{where}.layout"), {}, f"{where}.layout"))
 
 
 def Make_menu(owner: QWidget, host: QWidget, tree: dict[str, Action], where: str) -> None:
@@ -212,6 +181,6 @@ def Make_menu(owner: QWidget, host: QWidget, tree: dict[str, Action], where: str
             continue
         with At(f"{_where}: cannot build QAction({_sub.args})", build=True):
             _act = QAction(_title, owner, **_sub.args)
-        owner.action.put(_k, _act, f"{_where} (one per node across places and submenus)")
+        owner.action.Put(_k, _act, f"{_where} (one per node across places and submenus)")
         _act.setObjectName(_k)
         host.addAction(_act)

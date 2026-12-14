@@ -1,8 +1,4 @@
-"""style 객체 -> QSS. style 객체는 `selector -> 속성 맵`.
-
-- 덮기 - 받은 것 위에 node 의 것, 같은 selector 의 같은 속성은 node 의 것
-- selector 의 맨 이름이 node key 면 `#key`
-"""
+"""style 객체 -> QSS. style 객체는 `selector -> 속성 맵`."""
 
 from __future__ import annotations
 

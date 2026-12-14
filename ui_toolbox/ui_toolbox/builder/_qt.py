@@ -1,9 +1,6 @@
 """Qt 상자의 adapter 와 표, 단순 값 -> Qt 값. 바탕은 `component/layout` 의 `Adapter`.
 
-- 받는 Qt 상자 - `QBoxLayout`, `QFormLayout`, `QGridLayout`, 그 밖의 `QLayout`, `QSplitter`, `QTabWidget`. 쓰는 곳이 생길 때 표에 더함
-- adapter 가 없는 Qt 위젯의 enum 값(글자 정렬 등)은 config 로 못 줌 - 소비처 코드에서
-- Qt 배치는 빈 위젯에 걸어 감쌈 - 찾기, 숨기기, style 이 그 위젯에. 메뉴 막대는 Qt 배치에만
-- 정렬 글자 - `left`, `right`, `hcenter`, `top`, `bottom`, `vcenter`, `center` 를 공백으로 이음
+adapter 가 없는 Qt 위젯의 enum 값(글자 정렬 등)은 config 로 못 줌 - 소비처 코드에서.
 """
 
 from __future__ import annotations
@@ -24,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..component.layout._adapter import Adapter
 
-__all__ = ["Box_adapter", "Layout_adapter", "Splitter_adapter", "TABLE"]
+__all__ = ["Box_Adapter", "Layout_Adapter", "Splitter_Adapter", "TABLE"]
 
 #: 정렬 글자 -> Qt 값.
 _ALIGN = {
@@ -47,7 +44,7 @@ _TABS = {
 
 
 def _align(text: Any) -> Qt.AlignmentFlag:
-    """정렬 글자 -> Qt 값.
+    """정렬 글자 -> Qt 값. `_ALIGN` 의 낱말을 공백으로 이음.
 
     Raises:
         TypeError: 글자가 아닐 때.
@@ -76,8 +73,8 @@ def _int(value: Any, name: str) -> int:
     return value
 
 
-class Layout_adapter(Adapter):
-    """Qt 배치 - 빈 위젯에 걸어 감쌈. 자식은 끝에, 놓기 정보 없음."""
+class Layout_Adapter(Adapter):
+    """Qt 배치 - 빈 위젯에 걸어 감쌈, 찾기, 숨기기, style 이 그 위젯에. 자식은 끝에, 놓기 정보 없음."""
 
     @classmethod
     def Make(cls, widget_cls: type, args: dict, own: dict, parent: QWidget | None) -> QWidget:
@@ -96,7 +93,17 @@ class Layout_adapter(Adapter):
         holder.layout().addWidget(child)
 
     @classmethod
+    def Space(cls, holder: QWidget, edge: int, gap: int, args: dict) -> None:
+        """`holder` 배치의 가장자리, 간격. config `args` 에 적은 것은 그대로."""
+        _lay = holder.layout()
+        if "contentsMargins" not in args:
+            _lay.setContentsMargins(edge, edge, edge, edge)
+        if "spacing" not in args:
+            _lay.setSpacing(gap)
+
+    @classmethod
     def Menu_bar(cls, holder: QWidget) -> QMenuBar:
+        """`holder` 배치의 메뉴 막대 - 없으면 만듦. 메뉴 막대는 Qt 배치에만."""
         _lay = holder.layout()
         _bar = _lay.menuBar()
         if _bar is None:
@@ -105,7 +112,7 @@ class Layout_adapter(Adapter):
         return _bar
 
 
-class Box_adapter(Layout_adapter):
+class Box_Adapter(Layout_Adapter):
     """세로, 가로 배치 - `stretch`, `align`."""
 
     PLACE = frozenset({"stretch", "align"})
@@ -122,7 +129,7 @@ class Box_adapter(Layout_adapter):
         return holder.layout().direction() in (QBoxLayout.Direction.TopToBottom, QBoxLayout.Direction.BottomToTop)
 
 
-class Form_adapter(Layout_adapter):
+class Form_Adapter(Layout_Adapter):
     """줄 배치 - `label` 이 있으면 이름표 + 자식 한 줄, 없으면 자식만."""
 
     PLACE = frozenset({"label"})
@@ -137,7 +144,7 @@ class Form_adapter(Layout_adapter):
         holder.layout().addRow(place["label"], child)
 
 
-class Grid_adapter(Layout_adapter):
+class Grid_Adapter(Layout_Adapter):
     """격자 배치 - `row`, `col` 은 반드시, `row_span`, `col_span`, `align` 은 골라서."""
 
     PLACE = frozenset({"row", "col", "row_span", "col_span", "align"})
@@ -158,7 +165,7 @@ class Grid_adapter(Layout_adapter):
         )
 
 
-class Splitter_adapter(Adapter):
+class Splitter_Adapter(Adapter):
     """나눔 막대 - 단순 인자 `vertical`, 자식의 `stretch`."""
 
     ARGS = {"vertical": False}
@@ -182,7 +189,7 @@ class Splitter_adapter(Adapter):
         return holder.orientation() == Qt.Orientation.Vertical
 
 
-class Tab_adapter(Adapter):
+class Tab_Adapter(Adapter):
     """탭 - 단순 인자 `tabs`(탭 자리), 탭 글자는 자식의 `title`, 자식의 `tooltip`."""
 
     ARGS = {"tabs": "top"}
@@ -203,12 +210,12 @@ class Tab_adapter(Adapter):
             holder.setTabToolTip(_at, place["tooltip"])
 
 
-#: Qt 클래스 -> adapter. 찾기는 클래스의 MRO 차례 - 가까운 것이 먼저.
+#: Qt 클래스 -> adapter. 찾기는 클래스의 MRO 차례 - 가까운 것이 먼저. 쓰는 곳이 생길 때 더함.
 TABLE: dict[type, type[Adapter]] = {
-    QBoxLayout: Box_adapter,
-    QFormLayout: Form_adapter,
-    QGridLayout: Grid_adapter,
-    QLayout: Layout_adapter,
-    QSplitter: Splitter_adapter,
-    QTabWidget: Tab_adapter,
+    QBoxLayout: Box_Adapter,
+    QFormLayout: Form_Adapter,
+    QGridLayout: Grid_Adapter,
+    QLayout: Layout_Adapter,
+    QSplitter: Splitter_Adapter,
+    QTabWidget: Tab_Adapter,
 }

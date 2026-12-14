@@ -1,9 +1,0 @@
-object_type: qt_QWidget
-layout: qt_QVBoxLayout
-items:
-  form:
-    object_type: Control_group
-    items:
-      max_deg: {object_type: Float_spin, title: UV 각도(deg), args: {min: 0.0, max: 90.0, default: 30.0}}
-      overwrite: {object_type: Bool_check, title: 덮어씀}
-      note: {object_type: qt_QLabel, args: {text: 설명}}

@@ -1,10 +1,4 @@
-"""놓기 - `place` 검사, 부모 adapter 로 넣기, 메뉴 막대 자리, 접기.
-
-- 접기는 builder 의 일 - `place` 에서 `fold`, `folded` 를 먼저 읽고 나머지만 adapter 로. adapter 는 접기를 모름
-- 접기를 받는 부모 - 세로 배치(`Box_adapter`), 세로 나눔 막대(`Splitter_adapter`). 자식은 `Section`
-- 접기 버튼은 머리 줄 맨 앞. 세로 배치는 Qt 배치가 자리를 줄임, 나눔 막대는 크기를 다시 나눔 - 접으면 그 구역을 머리 줄 높이로
-  못박고 남는 몫을 다음 형제(없으면 앞)에게, 펴면 이전 크기로. 이전 크기가 없으면(처음부터 접힘) 원하는 크기만큼 가장 큰 형제에게서
-"""
+"""놓기 - `place` 검사, 부모 adapter 로 넣기, 메뉴 막대 자리, 접기. 접기는 builder 의 일 - adapter 는 접기를 모름."""
 
 from __future__ import annotations
 
@@ -14,7 +8,7 @@ from PySide6.QtWidgets import QMenuBar, QSplitter, QToolButton, QWidget
 from ..component.layout._adapter import Adapter
 from ..component.layout._section import Section
 from ._make import At
-from ._qt import Box_adapter, Splitter_adapter
+from ._qt import Box_Adapter, Splitter_Adapter
 
 __all__ = ["FOLD_PLACE", "Bar", "Put"]
 
@@ -41,13 +35,13 @@ def _fold_of(holder: QWidget, adapter: type[Adapter], child: QWidget, place: dic
         return None
     if not isinstance(child, Section):
         raise TypeError(f"fold needs a Section child - got {type(child).__name__}")
-    if not (issubclass(adapter, (Box_adapter, Splitter_adapter)) and adapter.Vertical(holder)):
+    if not (issubclass(adapter, (Box_Adapter, Splitter_Adapter)) and adapter.Vertical(holder)):
         raise ValueError("fold needs a vertical box or splitter parent")
     return _folded
 
 
 def _fold_button(section: Section, folded: bool) -> None:
-    """머리 줄 맨 앞에 접기 버튼 - 누름이 `Section.set_folded` 로, 화살표는 `folded` 를 따름."""
+    """머리 줄 맨 앞에 접기 버튼 - 누름이 `Section.Set_folded` 로, 화살표는 `folded` 를 따름."""
     _button = QToolButton()
     _button.setCheckable(True)
     _button.setAutoRaise(True)
@@ -56,20 +50,24 @@ def _fold_button(section: Section, folded: bool) -> None:
         _button.setArrowType(Qt.ArrowType.RightArrow if now else Qt.ArrowType.DownArrow)
         _button.setChecked(now)
 
-    section.lead(_button)
+    section.Lead(_button)
     section.folded.connect(_arrow)
-    _button.toggled.connect(section.set_folded)
+    _button.toggled.connect(section.Set_folded)
     _arrow(folded)
-    section.set_folded(folded)
+    section.Set_folded(folded)
 
 
 def _fit(splitter: QSplitter, section: Section, folded: bool, last: dict[str, int]) -> None:
-    """나눔 막대에서 접힘에 맞춰 크기를 다시 나눔. `last` 는 접기 전 크기 - 펼 때 되돌림."""
+    """나눔 막대에서 접힘에 맞춰 크기를 다시 나눔. `last` 는 접기 전 크기 - 펼 때 되돌림.
+
+    접으면 그 구역을 머리 줄 높이로 못박고 남는 몫을 다음 형제(없으면 앞)에게. 펼 때 이전 크기가 없으면(처음부터 접힘)
+    원하는 크기만큼 가장 큰 형제에게서.
+    """
     _at = splitter.indexOf(section)
     _sizes = splitter.sizes()
     _others = [_i for _i in range(len(_sizes)) if _i != _at]
     if folded:
-        _head = section.head_height()
+        _head = section.Head_height()
         last["size"] = _sizes[_at]
         section.setMaximumHeight(_head)
         if _others:
@@ -88,12 +86,12 @@ def _fit(splitter: QSplitter, section: Section, folded: bool, last: dict[str, in
 
 
 def _fold(holder: QWidget, section: Section, folded: bool) -> None:
-    """넣은 `Section` 에 접기를 붙임 - 버튼, 나눔 막대면 크기 다시 나누기."""
+    """넣은 `Section` 에 접기를 붙임 - 버튼, 나눔 막대면 크기 다시 나누기. 세로 배치는 Qt 배치가 자리를 줄임."""
     _fold_button(section, folded)
     if not isinstance(holder, QSplitter):
         return
     if folded:   # 처음 접힘 - 아직 크기가 없어 나누지 않고 높이만 못박음
-        section.setMaximumHeight(section.head_height())
+        section.setMaximumHeight(section.Head_height())
     _last: dict[str, int] = {}
     section.folded.connect(lambda _now: _fit(holder, section, _now, _last))   # 버튼 뒤 - 처음 접힘이 크기 계산을 안 부르게
 

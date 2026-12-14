@@ -1,0 +1,6 @@
+title: From file
+layout: qt_QVBoxLayout
+link:
+  pick: {object_type: Pick_Popup}
+items:
+  body: {object_type: qt_QVBoxLayout, items: file@./detail.yaml}

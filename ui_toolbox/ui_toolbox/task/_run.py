@@ -42,16 +42,16 @@ class Runner(QObject):
 
     @property
     def running(self) -> bool:
-        """`start` 뒤 아직 끝나지 않음."""
+        """`Start` 뒤 아직 끝나지 않음."""
         return self._running
 
-    def start(self, work: Callable[[], Any], stop: Callable[[], Any] | None = None, total: int = 0) -> None:
+    def Start(self, work: Callable[[], Any], stop: Callable[[], Any] | None = None, total: int = 0) -> None:
         """일을 작업 스레드에서 돌림.
 
         Args:
             work: 일 - 반환값이 `finished` 로 감.
             stop: 멈춤 요청 때 부를 것. 비면 멈추지 못함.
-            total: 진행의 전체 - `progress.begin` 그대로.
+            total: 진행의 전체 - `progress.Begin` 그대로.
 
         Raises:
             RuntimeError: 앞의 일이 아직 안 끝남.
@@ -60,10 +60,10 @@ class Runner(QObject):
             raise RuntimeError("runner already running")
         self._running, self._stop = True, stop
         self.busy.emit(True)
-        self.progress.begin(total)
+        self.progress.Begin(total)
         threading.Thread(target=self._work, args=(work,), name="runner", daemon=True).start()
 
-    def request_stop(self) -> None:
+    def Request_stop(self) -> None:
         """멈춤 요청 - 도는 중이면 `stop` 을 부름. 끝내는 것은 일."""
         if self._running and self._stop is not None:
             self._stop()
@@ -87,12 +87,12 @@ class Runner(QObject):
         except Exception as _e:
             self._on_failed(f"{type(_e).__name__}: {_e}")
             raise
-        self.progress.end(int(_code), _text)
+        self.progress.End(int(_code), _text)
         self._finish()
         self.finished.emit(result)
 
     def _on_failed(self, reason: str) -> None:
-        self.progress.end(int(Code.FAILED), reason)
+        self.progress.End(int(Code.FAILED), reason)
         self._finish()
 
     def _finish(self) -> None:
