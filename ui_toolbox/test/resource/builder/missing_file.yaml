@@ -1,0 +1,3 @@
+object_type: qt_QWidget
+layout: qt_QVBoxLayout
+items: file@./nothing.yaml

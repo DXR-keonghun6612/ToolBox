@@ -1,0 +1,4 @@
+object_type: qt_QWidget
+layout: qt_QVBoxLayout
+link:
+  run: {title: Run, object_type: Progress_popup, args: {size: [400, 300]}}

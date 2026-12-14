@@ -1,6 +1,7 @@
 """짓기 - 이름 -> 클래스, 클래스 -> adapter, 부모를 주며 생성, root 와 popup 본문에 걸기, link 의 창.
 
-- 이름 - `qt_` 로 시작하면 PySide6 `QtWidgets`, page 의 것(`Popup`, `Progress_popup`)은 여기서, 나머지는 `component` 등록표
+- 이름(`object_type`) - `qt_` 로 시작하면 PySide6 `QtWidgets`, page 틀(`Main`, `Popup`, `Progress_popup`)은 여기서, 나머지는
+  `component` 등록표
 - 없는 이름은 실패, 기본으로 안 물러남
 - adapter - 클래스 속성 `ADAPTER` 가 먼저, 다음은 Qt 표(`_qt`). 없으면 잎 - 자식을 안 받음
 - `parent` 는 builder 가 넣음 - config `args` 에 적으면 실패
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import QDialog, QMenu, QVBoxLayout, QWidget
 
 from .. import component
 from ..component.layout._adapter import Adapter
+from ..page._main import Main
 from ..page._popup import Popup
 from ..page._progress import Progress_popup
 from ._node import Action
@@ -29,8 +31,8 @@ __all__ = [
 #: 이 접두가 붙으면 PySide6 에서 찾음.
 QT = "qt_"
 
-#: page 의 것 - 등록표 없이 여기서 앎.
-PAGE: dict[str, type] = {"Popup": Popup, "Progress_popup": Progress_popup}
+#: page 틀 - 등록표 없이 여기서 앎.
+PAGE: dict[str, type] = {"Main": Main, "Popup": Popup, "Progress_popup": Progress_popup}
 
 
 @contextmanager
@@ -167,22 +169,29 @@ def Install(target: QWidget, cls: type, args: dict, where: str) -> tuple[QWidget
     return _host, _adapter
 
 
-def Make_window(cls: type, args: dict, where: str) -> tuple[QDialog, QWidget | None, type[Adapter] | None]:
-    """link 의 창. 자식을 받는 클래스면 `Popup` 을 지어 그 본문에 걺(`args` 는 `Popup` 의 것), `QDialog` 면 그대로.
+def Make_window(
+    cls: type, args: dict, layout: str, where: str,
+) -> tuple[QDialog, QWidget | None, type[Adapter] | None]:
+    """link 의 창 - 틀(`QDialog` 하위)을 `args` 로 짓고, `layout` 이 있으면 그 본문(`body`)에 배치를 걺.
 
     Returns:
-        (창, 자식을 받을 위젯, 그 adapter). `QDialog` 면 뒤의 둘은 None.
+        (창, 자식을 받을 위젯, 그 adapter). `layout` 이 비면 뒤의 둘은 None.
 
     Raises:
-        TypeError: 자식을 받는 클래스도 `QDialog` 도 아닐 때, 생성자가 인자를 안 받을 때.
+        TypeError: 틀이 `QDialog` 하위가 아닐 때, `layout` 을 받을 본문이 없을 때, 생성자가 인자를 안 받을 때.
         ValueError: `Make` 와 같음.
+        KeyError: `layout` 이 없는 이름일 때.
     """
-    if Adapter_of(cls) is not None:
-        _pop = Make(Popup, args, where, None)
-        return (_pop, *Install(_pop.body, cls, {}, where))
-    if issubclass(cls, QDialog):
-        return Make(cls, args, where, None), None, None
-    raise TypeError(f"{where}: link class must be a layout or popup class - got {cls.__name__}")
+    if not issubclass(cls, QDialog):
+        raise TypeError(
+            f"{where}: a link is a window - object_type must be a QDialog class, got {cls.__name__}")
+    _pop = Make(cls, args, where, None)
+    if not layout:
+        return _pop, None, None
+    _body = getattr(_pop, "body", None)
+    if not isinstance(_body, QWidget):
+        raise TypeError(f"{where}.layout: {cls.__name__} has no body to hold a layout")
+    return (_pop, *Install(_body, Find_at(layout, f"{where}.layout"), {}, f"{where}.layout"))
 
 
 def Make_menu(owner: QWidget, host: QWidget, tree: dict[str, Action], where: str) -> None:

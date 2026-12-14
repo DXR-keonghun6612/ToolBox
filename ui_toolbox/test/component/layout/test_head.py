@@ -1,13 +1,21 @@
-"""head - 제목, 구분선, 오른쪽 자식. config 로 짓기, QSS 로 선 꾸미기."""
+"""head - 제목, 구분선, 오른쪽 자식. config 로 짓기, QSS 로 선 꾸미기.
+
+입력 `test/resource/component/head.yaml` : `box` 아래 `head`(Head, 굵은 선, 오른쪽 `run`), root style 의 선 굵기.
+"""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QPushButton, QWidget
+from python_toolbox.config import Config_Space
 
-from ui_toolbox.component.layout._line import Line
+from ui_toolbox.builder import Fill, Node
 from ui_toolbox.component.layout._head import Head
-from ui_toolbox.builder import Fill
+from ui_toolbox.component.layout._line import Line
+
+_RESOURCE = Path(__file__).parents[2] / "resource" / "component" / "head.yaml"
 
 
 def test_head_flow():
@@ -29,26 +37,10 @@ def test_head_flow():
     assert [_row.itemAt(_i).widget() for _i in range(_row.count())][-2:] == [_a, _b], "add: right end in order"
 
     # step : config - 자식은 adapter 로, 선 꾸밈은 QSS
+    _space = Config_Space()
+    _space.Load(_RESOURCE)
     _page = QWidget()
-    Fill(
-        _page,
-        {
-            "class": "qt_QVBoxLayout",
-            "items": {
-                "box": {
-                    "class": "qt_QVBoxLayout",
-                    "items": {
-                        "head": {
-                            "class": "Head",
-                            "args": {"title": "T", "line": "thick"},
-                            "items": {"run": {"class": "qt_QPushButton", "args": {"text": "Run"}}},
-                        },
-                    },
-                },
-            },
-            "style": {"Head Line": {"qproperty-line_width": 4}},
-        },
-    )
+    Fill(_page, Node.From_dict(_space.Get()))
     _page.show()
     _built = _page.items.find("box.head")
     assert _built.items.run.text() == "Run", "config: child by adapter"

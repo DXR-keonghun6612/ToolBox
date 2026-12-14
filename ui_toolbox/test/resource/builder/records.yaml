@@ -1,0 +1,49 @@
+title: Records
+object_type: qt_QWidget
+layout: qt_QSplitter
+link:
+  pick:
+    title: Pick columns
+    object_type: Popup
+    layout: qt_QVBoxLayout
+    args: {modal: true, result: true}
+    items:
+      columns: {object_type: Choices_check, args: {options: [a, b]}}
+items:
+  records:
+    object_type: qt_QTabWidget
+    items:
+      list:
+        object_type: qt_QVBoxLayout
+        args: {spacing: 3}
+        items:
+          table:
+            object_type: Table_view
+            args:
+              columns:
+                - {name: k, type: str, open: detail}
+              open: pick
+      side:
+        title: Side view
+        object_type: Section
+        args: {title: Memo}
+        items:
+          memo: {object_type: qt_QLabel, args: {text: m}}
+  detail: {object_type: qt_QVBoxLayout, items: file@./detail.yaml}
+  canvas:
+    object_type: qt_QVBoxLayout
+    action:
+      menu:
+        file:
+          items:
+            open: {title: Open, args: {shortcut: Ctrl+O}}
+      context:
+        export: {title: Export}
+    items:
+      save: {object_type: qt_QPushButton, args: {text: Save}}
+      size: {object_type: qt_QLabel, args: {text: same name as a Qt method}}
+    style:
+      save: {min-width: 80px}
+style:
+  Table_view: {font-size: 12px}
+  records table: {color: red}

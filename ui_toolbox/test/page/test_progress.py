@@ -1,21 +1,25 @@
 """진행 화면 - begin 으로 잠그고, 다른 스레드에서 온 report, line, end 가 GUI 스레드에서 보이고, 끝은 `ended` 신호,
 logger 기록은 `Record_Handler` 로 로그 칸에, 멈춤은 신호만, config 의 link.
 
-입력 파일 없음. 다른 스레드는 `threading.Thread` 하나.
+입력 `test/resource/page/progress.yaml` : link `run`(Progress_popup, 제목, 크기). 다른 스레드는 `threading.Thread` 하나.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+from pathlib import Path
 
 import pytest
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton, QWidget
+from python_toolbox.config import Config_Space
 
-from ui_toolbox.builder import Fill
+from ui_toolbox.builder import Fill, Node
 from ui_toolbox.page._progress import Progress_popup
 from ui_toolbox.page.task._record import Record_Handler
+
+_RESOURCE = Path(__file__).parents[1] / "resource" / "page" / "progress.yaml"
 
 
 def _wait(ready, ms: int = 2000) -> None:
@@ -82,9 +86,10 @@ def test_progress_popup_flow():
     _pop.close()
 
     # step : config link - popup class by name, args to the constructor
+    _space = Config_Space()
+    _space.Load(_RESOURCE)
     _w = QWidget()
-    Fill(_w, {"class": "qt_QVBoxLayout",
-              "link": {"run": {"title": "Run", "class": "Progress_popup", "args": {"size": [400, 300]}}}})
+    Fill(_w, Node.From_dict(_space.Get()))
     _run = _w.link.run
     assert isinstance(_run, Progress_popup) and _run.windowTitle() == "Run", "link: Progress_popup with title"
     assert (_run.width(), _run.height()) == (400, 300), "link: args to the constructor"

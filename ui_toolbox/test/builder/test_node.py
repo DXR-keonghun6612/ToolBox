@@ -1,6 +1,11 @@
-"""node - config dict 를 `Node` 로 읽는 흐름. 재귀 자식, items 파일, link, action, 실패 갈래. 위젯을 안 지음.
+"""node - yaml 을 `Config_Space` 로 읽어 `Node`(`Config`) 로 짓고 builder 규칙으로 검사하는 흐름. 재귀 자식, 나눠 쓴 파일,
+link, action, 실패 갈래. 위젯을 안 지음.
 
-입력 `test/resource/builder/detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`).
+입력 `test/resource/builder/`
+- `node.yaml` : root(`qt_QSplitter`) - args, style, link `pick`(Popup 과 layout), menu action, `list`(표), `detail`(`file@`)
+- `detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`)
+- `node_bad.yaml` : 실패 경우 - key 가 경우 이름, 값이 root node
+- `missing_file.yaml` : 없는 파일을 `file@` 로 가리킴
 """
 
 from __future__ import annotations
@@ -8,75 +13,68 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from python_toolbox.config import Config_Space
 
-from ui_toolbox.builder._node import Action, Node, Read_node
+from ui_toolbox.builder._node import Action, Check_node, Node
 
 _RESOURCE = Path(__file__).parents[1] / "resource" / "builder"
 
-_CONFIG = {
-    "title": "Records",
-    "class": "qt_QSplitter",
-    "args": {"handleWidth": 2},
-    "style": {"QLabel": {"color": "red"}},
-    "link": {
-        "pick": {"class": "qt_QVBoxLayout", "items": {"columns": {"class": "Choices_check"}}},
-    },
-    "action": {
-        "menu": {
-            "file": {"items": {"open": {"title": "Open", "args": {"shortcut": "Ctrl+O"}}}},
-        },
-    },
-    "items": {
-        "list": {"class": "qt_QVBoxLayout", "items": {"table": {"class": "Table_view"}}},
-        "detail": {"class": "qt_QVBoxLayout", "items": "detail.yaml"},
-    },
+
+def _node(file: str, at: str = "") -> Node:
+    """yaml 을 읽어(소비처와 같은 길) `Node` 로 짓고 검사."""
+    _space = Config_Space()
+    _space.Load(_RESOURCE / file)
+    _built = Node.From_dict(_space.Get(at))
+    Check_node(_built)
+    return _built
+
+
+#: `node_bad.yaml` 의 경우 -> 나야 할 실패.
+_BAD = {
+    "no_object_type": ValueError, "unknown_field": TypeError, "args_type": TypeError, "title_type": TypeError,
+    "leading_underscore": ValueError, "layout_on_non_window": ValueError, "link_key": ValueError,
+    "unknown_place": ValueError, "submenu_args": ValueError, "action_unknown_field": TypeError,
 }
 
 
-def _bad(config: object, error: type, step: str) -> None:
-    with pytest.raises(error):
-        Read_node(config, _RESOURCE)
-        pytest.fail(f"{step}: expected {error.__name__}")
-
-
 def test_node_flow():
-    # step : 읽기 - root 칸
-    _root = Read_node(_CONFIG, _RESOURCE)
-    assert isinstance(_root, Node), "read: root is a Node"
-    assert (_root.cls, _root.title, _root.args) == ("qt_QSplitter", "Records", {"handleWidth": 2}), "read: root fields"
-    assert _root.style == {"QLabel": {"color": "red"}}, "read: style as written"
-    _bad([], TypeError, "read: node not a map")
-    _bad({"items": {}}, ValueError, "read: no class")
-    _bad({"class": "qt_QLabel", "size": 1}, ValueError, "read: unknown field")
-    _bad({"class": "qt_QLabel", "args": [1]}, TypeError, "read: args type")
-    _bad({"class": "qt_QLabel", "title": 1}, TypeError, "read: title type")
+    # step : 짓기 - root 칸
+    _root = _node("node.yaml")
+    assert isinstance(_root, Node), "build: root is a Node"
+    assert (_root.object_type, _root.title, _root.args) == ("qt_QSplitter", "Records", {"handleWidth": 2}), \
+        "build: root fields"
+    assert _root.style == {"QLabel": {"color": "red"}}, "build: style as written"
 
-    # step : 자식 - 재귀로 Node, 안 적은 칸은 빈 맵
+    # step : 자식 - 재귀로 Node, 안 적은 칸은 빈 값
     _table = _root.items["list"].items["table"]
-    assert isinstance(_table, Node) and _table.cls == "Table_view", "children: nested Node"
+    assert isinstance(_table, Node) and _table.object_type == "Table_view", "children: nested Node"
     assert (_table.items, _table.link, _table.action, _table.args) == ({}, {}, {}, {}), "children: unwritten is empty"
-    assert _table.title is None, "children: unwritten title is None"
-    _bad({"class": "qt_QVBoxLayout", "items": {"_x": {"class": "qt_QLabel"}}}, ValueError, "children: leading underscore")
+    assert _table.title is None and _table.layout == "", "children: unwritten title, layout"
 
-    # step : items 파일 - 경로가 맵으로 풀림
+    # step : 나눠 쓴 파일 - file@ 이 맵으로 풀림
     _detail = _root.items["detail"].items
-    assert list(_detail) == ["note", "doc"], "items file: map from detail.yaml"
-    assert _detail["doc"].args == {"depth": 2, "open": {"path": "pick"}}, "items file: node args"
-    _bad({"class": "qt_QVBoxLayout", "items": "nothing.yaml"}, ValueError, "items file: missing file")
+    assert list(_detail) == ["note", "doc"], "file: map from detail.yaml"
+    assert _detail["doc"].args == {"depth": 2, "open": {"path": "pick"}}, "file: node args"
+    with pytest.raises(FileNotFoundError):
+        _node("missing_file.yaml")
+        pytest.fail("file: missing file")
 
-    # step : link - 자식과 같은 꼴
+    # step : link - 자식과 같은 꼴, 틀 node 라 layout 을 가짐
     _pick = _root.link["pick"]
     assert isinstance(_pick, Node) and list(_pick.items) == ["columns"], "link: Node with items"
-    _bad({"class": "qt_QVBoxLayout", "link": {"a-b": {"class": "qt_QLabel"}}}, ValueError, "link: key not an identifier")
+    assert (_pick.object_type, _pick.layout) == ("Popup", "qt_QVBoxLayout"), "link: window and its layout"
 
-    # step : action - 자리 -> 메뉴 tree, 하위 메뉴는 args 없음
+    # step : action - 자리 -> 메뉴 tree
     _file = _root.action["menu"]["file"]
     assert isinstance(_file, Action) and _file.args == {}, "action: submenu"
-    assert _file.items["open"] == Action("Open", {"shortcut": "Ctrl+O"}), "action: leaf"
-    _bad({"class": "qt_QVBoxLayout", "action": {"tool": {}}}, ValueError, "action: unknown place")
-    _bad(
-        {"class": "qt_QVBoxLayout", "action": {"menu": {"a": {"args": {}, "items": {}}}}},
-        ValueError,
-        "action: submenu with args",
-    )
-    _bad({"class": "qt_QVBoxLayout", "action": {"menu": {"a": {"size": 1}}}}, ValueError, "action: unknown field")
+    _open = _file.items["open"]
+    assert (_open.title, _open.args) == ("Open", {"shortcut": "Ctrl+O"}), "action: leaf"
+
+    # step : 실패 - node_bad.yaml 의 경우마다, Node 가 아닌 것
+    for _case, _error in _BAD.items():
+        with pytest.raises(_error):
+            _node("node_bad.yaml", _case)
+            pytest.fail(f"{_case}: expected {_error.__name__}")
+    with pytest.raises(TypeError):
+        Check_node({"object_type": "qt_QLabel"})
+        pytest.fail("check: not a Node")

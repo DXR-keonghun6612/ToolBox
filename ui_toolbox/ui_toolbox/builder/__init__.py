@@ -1,10 +1,11 @@
 """builder - config node 를 읽어 짓고 놓는 차례만 앎. 읽기는 `_node`, 찾기와 짓기는 `_make`, Qt 상자의 adapter 는 `_qt`,
 놓기와 접기는 `_place`, 묶음은 `_names`, style 은 `_sheet`. Qt 클래스 이름을 모름.
 
-yaml 로 채운 page(`main/` 등)가 `Fill` 을 씀.
+page 틀(`Main`, `Popup`)을 상속한 소비처 page 가 `Fill` 을 씀.
 
 node
-- 칸은 여덟 - `title`, `class`, `args`, `place`, `items`, `link`, `action`, `style`. 모르는 칸은 실패
+- 칸은 아홉 - `object_type`, `title`, `layout`, `args`, `place`, `items`, `link`, `action`, `style`. `Node`(`Config`) 라
+  모르는 칸, 칸의 자료형은 `From_dict` 가 실패로
 - node 마다 `style` -> `link` -> `action` -> `items` 차례 - 적은 차례와 상관없음
 - `args` 는 생성자 인자. 자식을 받는 클래스의 단순 인자(`vertical` 등)는 adapter 가 빼서 처리
 - `place` 는 부모가 놓을 때 읽음 - 키는 부모의 adapter 가 정함. root, link 는 비어야 함
@@ -13,8 +14,9 @@ node
 짓는 차례
 - 선언(`Node`) -> 부모를 주며 생성 -> 자식을 채움 -> 부모의 adapter 로 넣기
 - 자식을 받는 클래스(adapter 가 있는 것)만 container. `items`, `link`, `action` 은 container 만
-- root 의 `class` 는 container, root `items` 바로 아래는 container 만. popup 은 component 를 바로 둬도 됨
-- `items` 는 맵 또는 yaml 경로 - 경로는 그 node 를 적은 파일의 폴더 기준, 파일에는 `items` 맵만
+- root 의 `object_type` 은 채울 위젯의 틀, 본문 배치는 `layout`. root `items` 바로 아래는 container 만. popup 은 component 를
+  바로 둬도 됨
+- builder 는 파일을 모름 - 나눠 쓰기는 `Config_Space` 의 `file@`
 
 key
 - `objectName`, style selector, 묶음의 이름. `_` 로 시작 안 함
@@ -25,7 +27,7 @@ key
   아니면 실패. link 는 적은 node 아래에서만 보임
 
 link
-- 늘 popup - `class` 가 자식을 받으면 `Popup` 을 지어 그 `body` 에 걺(`args` 는 `Popup` 의 것), `QDialog` 면 그대로
+- 늘 창 - `object_type` 은 틀(`QDialog` 하위), `args` 는 틀의 것. `layout` 이 있으면 틀의 `body` 에 걺
 - Qt 부모는 link 를 적은 node - 창 꼴은 지킴, 부모 배치에 안 듦
 
 action
@@ -39,19 +41,17 @@ style
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QMainWindow, QWidget
 
 from ..component.layout._adapter import Adapter
 from ..style._sheet import Cascade, Key_names, Sheet
 from ._make import Adapter_of, Find, Find_at, Install, Is_class, Make, Make_menu, Make_window
 from ._names import Check_regions, Names
-from ._node import FIELDS, ROOT, Action, Node, Read_node
+from ._node import ROOT, Action, Check_node, Node
 from ._place import Bar, Put
 
-__all__ = ["FIELDS", "Fill", "Find", "Names", "Node"]
+__all__ = ["Fill", "Find", "Names", "Node"]
 
 
 def _attach(owner: object, key: str, value: object, where: str) -> None:
@@ -73,7 +73,7 @@ def _container_only(node: Node, where: str) -> None:
     """
     _only = [_f for _f in ("items", "link", "action") if getattr(node, _f)]
     if _only:
-        raise ValueError(f"{where}: {_only} need a layout class - got {node.cls!r}")
+        raise ValueError(f"{where}: {_only} need a layout class - got {node.object_type!r}")
 
 
 # ── 짓기 ──────────────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ class _Build:
     ) -> None:
         """배치에 드는 node 하나 - 부모를 주며 생성, 채움, 부모의 adapter 로 넣기."""
         _where = f"{where}.{key}"
-        _cls = Find_at(sub.cls, _where)
+        _cls = Find_at(sub.object_type, _where)
         _own = Adapter_of(_cls)
         _child = Make(_cls, sub.args, _where, holder)
         owner.items.put(key, _child, _where)
@@ -146,7 +146,8 @@ class _Build:
         _where = f"{where}.{key}"
         if sub.place:
             raise ValueError(f"{_where}.place: a link is not placed - remove place")
-        _pop, _holder, _adapter = Make_window(Find_at(sub.cls, _where), sub.args, _where)
+        _pop, _holder, _adapter = Make_window(
+            Find_at(sub.object_type, _where), sub.args, sub.layout, _where)
         _pop.setParent(owner, _pop.windowFlags())          # 창 꼴을 지킴 - 부모 배치에 안 듦
         _pop.setObjectName(key)
         owner.link.put(key, _pop, _where)
@@ -162,7 +163,7 @@ class _Build:
     def action(
         self, owner: QWidget, holder: QWidget, adapter: type[Adapter], at: str, tree: dict[str, Action], where: str,
     ) -> None:
-        """action 첫 단 하나 - 붙는 자리. 자리 이름은 `Read_node` 가 검사함."""
+        """action 첫 단 하나 - 붙는 자리. 자리 이름은 `Check_node` 가 검사함."""
         if at == "menu":
             _host = Bar(holder, adapter, where.rsplit(".", 1)[0])
         else:
@@ -185,31 +186,45 @@ class _Build:
             _w.setStyleSheet(Sheet(_style, self.keys))
 
 
-def Fill(widget: QWidget, config: dict, base: str | Path = ".", style: dict | None = None) -> None:
-    """root node 를 이미 지은 위젯(main)에 채움.
+def Fill(widget: QWidget, config: Node, style: dict | None = None) -> None:
+    """root node 를 이미 지은 page 틀에 채움. 본문은 `QMainWindow` 면 central widget, `body` 가 있으면 그것, 아니면 위젯.
+
+    묶음, 창 제목, style 은 위젯(창)에. root 의 `args` 는 안 씀 - 틀은 소비처가 지음.
 
     Args:
         widget: root 위젯 - 소비처 page.
-        config: root node.
-        base: `items` 파일 경로의 기준 폴더.
+        config: root node - `object_type` 은 `widget` 의 틀.
         style: 위에서 받는 style - 공통 style. 비면 없음.
 
     Raises:
-        TypeError: 칸의 자료형이 어긋날 때, 생성자가 인자를 안 받을 때.
-        ValueError: 모르는 칸, 모르는 자리, 잘못된 key, 파일을 못 읽을 때, root items 에 container 가 아닌 것.
+        TypeError: `Node` 가 아닐 때, `widget` 이 `object_type` 의 틀이 아닐 때, 생성자가 인자를 안 받을 때.
+        ValueError: `Check_node` 와 같음, root 의 `place`, `layout` 없이 `items` 나 `action`, root items 에 container 가 아닌 것.
         KeyError: 없는 이름, 겹치는 key, 없는 영역 이름일 때.
     """
-    _root = Read_node(config, Path(base))
-    if _root.place:
+    Check_node(config)
+    _frame = Find_at(config.object_type, ROOT)
+    if not isinstance(widget, _frame):
+        raise TypeError(f"{ROOT}: object_type {config.object_type!r} - got a {type(widget).__name__}")
+    if config.place:
         raise ValueError(f"{ROOT}.place: the root is not placed - remove place")
-    for _k, _sub in _root.items.items():
+    for _k, _sub in config.items.items():
         _where = f"{ROOT}.items.{_k}"
-        if Adapter_of(Find_at(_sub.cls, _where)) is None:
-            raise ValueError(f"{_where}: root items must be containers - got {_sub.cls!r}")
-    _holder, _adapter = Install(widget, Find_at(_root.cls, ROOT), _root.args, ROOT)
+        if Adapter_of(Find_at(_sub.object_type, _where)) is None:
+            raise ValueError(f"{_where}: root items must be containers - got {_sub.object_type!r}")
+    if isinstance(widget, QMainWindow):                     # 제 layout 이 있음 - central widget 에 채움
+        _body = QWidget()
+        widget.setCentralWidget(_body)
+    else:
+        _body = getattr(widget, "body", widget)
+    if config.layout:
+        _holder, _adapter = Install(_body, Find_at(config.layout, f"{ROOT}.layout"), {}, f"{ROOT}.layout")
+    elif config.items or config.action:
+        raise ValueError(f"{ROOT}: items, action need a layout")
+    else:
+        _holder, _adapter = _body, Adapter
     _job = _Build()
     _job.fill(
-        widget, _holder, _adapter, _root, dict(style or {}), ROOT, window=True, title=None, links=frozenset(),
+        widget, _holder, _adapter, config, dict(style or {}), ROOT, window=True, title=None, links=frozenset(),
         page_keys=set(),
     )
     _job.apply()

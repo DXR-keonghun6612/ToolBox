@@ -1,0 +1,22 @@
+title: Records
+object_type: qt_QSplitter
+args: {handleWidth: 2}
+style:
+  QLabel: {color: red}
+link:
+  pick:
+    object_type: Popup
+    layout: qt_QVBoxLayout
+    items:
+      columns: {object_type: Choices_check}
+action:
+  menu:
+    file:
+      items:
+        open: {title: Open, args: {shortcut: Ctrl+O}}
+items:
+  list:
+    object_type: qt_QVBoxLayout
+    items:
+      table: {object_type: Table_view}
+  detail: {object_type: qt_QVBoxLayout, items: file@./detail.yaml}

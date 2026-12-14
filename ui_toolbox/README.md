@@ -30,8 +30,8 @@ graph RL
     end
     subgraph builder [builder/]
         fill["<b>__init__.py</b><br/>Fill"]
-        make["<b>_node _make _qt _place _names</b>"]
-        main_page["<b>main/_page.py</b><br/>Main_page"]
+        node["<b>_node.py</b><br/>Node(Config), Check_node"]
+        make["<b>_make _qt _place _names</b>"]
     end
     app["<b>app.py</b><br/>Run, Load_app_config"]
     reg --> parts
@@ -41,11 +41,10 @@ graph RL
     make -->|이름 -> 클래스| reg
     make -->|link 의 창| popup
     make -->|link 의 창| progress
+    make -->|root 틀| main
     fill --> make
+    fill -->|검사| node
     fill -->|덮기, QSS| sheet
-    main_page -->|틀| main
-    main_page -->|config 채우기| fill
-    main_page -->|공통 style| tokens
     app -->|palette| tokens
 ```
 
@@ -65,14 +64,16 @@ graph RL
 - 독립 창 없음 - root main 하나, 나머지는 popup
 - component 는 영역 열기 신호(`open_requested`)만 - 영역 이름은 config, 지을 때 검사
 - 진행 화면은 받는 자리와 신호만 - job 은 소비처
-- page 의 기본 틀(`Main`, `Popup`)은 config 를 모름 - yaml 로 채우는 것은 `builder/`
+- page 의 기본 틀(`Main`, `Popup`)은 config 를 모름 - 소비처 page 가 틀을 상속하고 `Fill(self, Node)` 로 채움
+- node 하나하나가 같은 꼴의 `Config`(`Node`), 재귀 - 지을 것은 `object_type`, 틀 node 의 본문 배치는 `layout`. 읽기(`file@`,
+  `${...}`, 덮어쓰기)는 python_toolbox `Config_Space` - builder 는 파일을 모름
 - 일 돌리기(`page/task/`)는 위젯을 모름 - 기능은 page 가 멤버 객체로 쥠
 
 ## 기반
 
 | 무엇 | 종류 | 쓰는 곳 |
 | --- | --- | --- |
-| `register` | 등록 - 클래스 이름 -> `QWidget` 하위 | config 의 `class`, 소비처 component |
+| `register` | 등록 - 클래스 이름 -> `QWidget` 하위 | config 의 `object_type`, 소비처 component |
 | control 이름 셋 | 계약 - `value`, `set_value`(신호 없음), `value_changed` | control, `Control_group` |
 | `Control_group` | 묶음 - 안의 control 값을 `{key: 값}` 으로. key 는 설정의 field 이름 | config 의 입력 칸 묶음 |
 | `Progress` | 기능 - 진행 받기. 어느 스레드에서나 받아 보일 것을 신호로 | 진행 화면의 조합 |
@@ -80,8 +81,8 @@ graph RL
 | `regions()` | 계약 - `open_requested` 가 낼 영역 이름 | `Table_view`, `Tree_view` |
 | `Adapter` | 부모 - 자식을 받는 component | `Head`, `Section`, Qt 상자 |
 | `Editor_base` | 부모 - 도구 선언, 툴바 | `Raster_editor` |
-| `Main` | 부모 - root 창, 닫힐 때 멈출 것(`on_close`). config 를 모름 | `Main_page` |
-| `Main_page` | 부모 - yaml 로 채운 main, 묶음과 `find`, 공통 style | 소비처 root page |
+| `Main` | 부모 - root 창, 닫힐 때 멈출 것(`on_close`). config 를 모름 | 소비처 root page |
+| `Node` | 설정 - node 꼴(`Config`). 소비처가 `Config_Space` 로 읽어 `From_dict` | `Fill` |
 | `Popup` | 부모 - `body` + 확인 / 취소 | `link`, `Progress_popup` |
 | `Progress_popup` | 부모 - 받는 자리 `begin`, `report`, `record`, `end`, 신호 `stop_requested`, `ended` | 소비처 작업 실행 |
 | `Record_Handler` | logging handler - 기록을 `record` 로 | 소비처 작업 logger |

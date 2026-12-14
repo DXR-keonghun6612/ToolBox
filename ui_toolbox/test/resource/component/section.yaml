@@ -1,0 +1,23 @@
+# section 경우 - key 가 경우 이름, 값이 root node
+
+slot:
+  object_type: qt_QWidget
+  layout: qt_QVBoxLayout
+  items:
+    box:
+      object_type: qt_QVBoxLayout
+      items:
+        sec:
+          object_type: Section
+          args: {title: T}
+          items:
+            run: {object_type: qt_QPushButton, place: {slot: head}}
+            text: {object_type: qt_QLabel}
+unknown_slot:
+  object_type: qt_QWidget
+  layout: qt_QVBoxLayout
+  items:
+    box:
+      object_type: Section
+      items:
+        x: {object_type: qt_QLabel, place: {slot: side}}

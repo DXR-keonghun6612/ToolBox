@@ -1,15 +1,30 @@
 """section - 머리 줄과 아래 영역, 아래 영역 숨기기와 `folded`, config 의 `place.slot`.
 
-접기 버튼, 크기 다시 나누기는 builder 의 일 - `test/page/test_place.py`.
+접기 버튼, 크기 다시 나누기는 builder 의 일 - `test/builder/test_place.py`.
+입력 `test/resource/component/section.yaml` : 경우 - `slot`(머리 줄 `run`, 아래 영역 `text`), `unknown_slot`.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+from python_toolbox.config import Config_Space
 
+from ui_toolbox.builder import Fill, Node
 from ui_toolbox.component.layout._section import Section
-from ui_toolbox.builder import Fill
+
+_RESOURCE = Path(__file__).parents[2] / "resource" / "component" / "section.yaml"
+
+
+def _page(case: str) -> QWidget:
+    """경우 하나를 읽어(소비처와 같은 길) 빈 위젯에 채움."""
+    _space = Config_Space()
+    _space.Load(_RESOURCE)
+    _w = QWidget()
+    Fill(_w, Node.From_dict(_space.Get(case)))
+    return _w
 
 
 def test_section_flow():
@@ -42,32 +57,11 @@ def test_section_flow():
     assert _got == [True, False] and _body.isVisible(), "unfold: shown again"
 
     # step : config - slot 이 head 면 머리 줄, 없으면 아래 영역
-    _page = QWidget()
-    Fill(_page, {
-        "class": "qt_QVBoxLayout",
-        "items": {
-            "box": {
-                "class": "qt_QVBoxLayout",
-                "items": {
-                    "sec": {
-                        "class": "Section",
-                        "args": {"title": "T"},
-                        "items": {
-                            "run": {"class": "qt_QPushButton", "place": {"slot": "head"}},
-                            "text": {"class": "qt_QLabel"},
-                        },
-                    },
-                },
-            },
-        },
-    })
-    _built = _page.items.find("box.sec")
+    _root = _page("slot")                          # root 를 쥠 - 안 쥐면 Qt 객체가 지워짐
+    _built = _root.items.find("box.sec")
     _built_row = _built.layout().itemAt(0).layout()
     assert _built_row.itemAt(_built_row.count() - 1).widget() is _built.items.run, "config: slot head"
     assert _built.items.text.parent() is not _built, "config: body child under the lower area"
     with pytest.raises(ValueError):
-        Fill(QWidget(), {
-            "class": "qt_QVBoxLayout",
-            "items": {"box": {"class": "Section", "items": {"x": {"class": "qt_QLabel", "place": {"slot": "side"}}}}},
-        })
+        _page("unknown_slot")
         pytest.fail("config: unknown slot")

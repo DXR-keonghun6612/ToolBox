@@ -1,0 +1,13 @@
+object_type: qt_QWidget
+layout: qt_QVBoxLayout
+items:
+  box:
+    object_type: qt_QVBoxLayout
+    items:
+      head:
+        object_type: Head
+        args: {title: T, line: thick}
+        items:
+          run: {object_type: qt_QPushButton, args: {text: Run}}
+style:
+  Head Line: {qproperty-line_width: 4}

@@ -1,27 +1,29 @@
 """묶음 - config 가 선언한 control 값을 `{key: 값}` 으로 읽고 씀, 바뀌면 전체 값, 계약 없는 자식은 값에 안 듦.
 
-입력 파일 없음. config 는 test 안의 dict - key 는 설정의 field 이름 꼴.
+입력 `test/resource/component/control_group.yaml` : `form`(Control_group) - `max_deg`(Float_spin), `overwrite`(Bool_check),
+`note`(qt_QLabel). key 는 설정의 field 이름 꼴.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from PySide6.QtWidgets import QWidget
+from python_toolbox.config import Config_Space
 
+from ui_toolbox.builder import Fill, Node
 from ui_toolbox.component.control._group import Control_group
-from ui_toolbox.builder import Fill
 
-_CONFIG = {"class": "qt_QVBoxLayout", "items": {"form": {"class": "Control_group", "items": {
-    "max_deg": {"class": "Float_spin", "title": "UV 각도(deg)", "args": {"min": 0.0, "max": 90.0, "default": 30.0}},
-    "overwrite": {"class": "Bool_check", "title": "덮어씀"},
-    "note": {"class": "qt_QLabel", "args": {"text": "설명"}},
-}}}}
+_RESOURCE = Path(__file__).parents[2] / "resource" / "component" / "control_group.yaml"
 
 
 def test_control_group_flow():
     # step : config 로 짓기 - 줄마다 title, 값은 control 만 key 로
+    _space = Config_Space()
+    _space.Load(_RESOURCE)
     _root = QWidget()
-    Fill(_root, _CONFIG)
+    Fill(_root, Node.From_dict(_space.Get()))
     _group = _root.items.find("form")
     assert isinstance(_group, Control_group), "build: group from config"
     assert _group.layout().itemAt(0).widget().text() == "UV 각도(deg)", "build: row label is the title"
