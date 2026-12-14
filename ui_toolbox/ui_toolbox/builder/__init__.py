@@ -22,10 +22,6 @@ key
 - `objectName`, style selector, 묶음의 이름. `_` 로 시작 안 함
 - container 마다 묶음 셋 - `.items`, `.link`, `.action`. 따로라 같은 key 여도 됨, Qt 이름과 안 부딪힘
 
-영역
-- `regions()` 가 있는 component 는 낼 영역 이름을 알림 - 보이는 link key 또는 그 page(root, popup)의 items key 여야 함.
-  아니면 실패. link 는 적은 node 아래에서만 보임
-
 link
 - 늘 창 - `object_type` 은 틀(`QDialog` 하위), `args` 는 틀의 것. `layout` 이 있으면 틀의 `body` 에 걺
 - Qt 부모는 link 를 적은 node - 창 꼴은 지킴, 부모 배치에 안 듦
@@ -47,7 +43,7 @@ from PySide6.QtWidgets import QMainWindow, QWidget
 from ..component.layout._adapter import Adapter
 from ..style._sheet import Cascade, Key_names, Sheet
 from ._make import Adapter_of, Find, Find_at, Install, Is_class, Make, Make_menu, Make_window
-from ._names import Check_regions, Names
+from ._names import Names
 from ._node import ROOT, Action, Check_node, Node
 from ._place import Bar, Put
 
@@ -78,16 +74,15 @@ def _container_only(node: Node, where: str) -> None:
 
 # ── 짓기 ──────────────────────────────────────────────────────────────────────
 class _Build:
-    """한 번 짓는 동안의 상태 - 시트를 걸 자리, 모든 node key, 영역 이름 검사."""
+    """한 번 짓는 동안의 상태 - 시트를 걸 자리, 모든 node key."""
 
     def __init__(self) -> None:
         self.sheets: list[tuple[QWidget, dict]] = []
         self.keys: set[str] = set()
-        self.checks: list[tuple[str, set[str], frozenset[str], set[str]]] = []
 
     def fill(
         self, widget: QWidget, holder: QWidget, adapter: type[Adapter], node: Node, style: dict, where: str,
-        window: bool, title: str | None, links: frozenset[str], page_keys: set[str],
+        window: bool, title: str | None,
     ) -> None:
         """container 하나를 채움 - `style` -> `link` -> `action` -> `items`.
 
@@ -95,8 +90,6 @@ class _Build:
             widget: 묶음, style, 창 제목이 붙는 위젯.
             holder: 자식을 받는 위젯 - 보통 `widget`, root 와 popup 본문에서는 그 안의 것일 수 있음.
             adapter: `holder` 의 adapter.
-            links: 위 node 들의 link key - 이 node 아래에서 영역 이름으로 보임.
-            page_keys: 이 page(root 또는 popup)의 items key - 다 지은 뒤 영역 이름 검사에 씀.
         """
         _style = Cascade(style, node.style, where) if node.style else style
         if window or node.style:
@@ -107,17 +100,15 @@ class _Build:
         for _attr in ("items", "link", "action"):
             _attach(widget, _attr, Names(), where)
 
-        _links = links | frozenset(node.link)
         for _key_, _sub in node.link.items():
-            self.link(widget, _key_, _sub, _style, f"{where}.link", _links)
+            self.link(widget, _key_, _sub, _style, f"{where}.link")
         for _at, _tree in node.action.items():
             self.action(widget, holder, adapter, _at, _tree, f"{where}.action")
         for _key_, _sub in node.items.items():
-            self.item(widget, holder, adapter, _key_, _sub, _style, f"{where}.items", _links, page_keys)
+            self.item(widget, holder, adapter, _key_, _sub, _style, f"{where}.items")
 
     def item(
-        self, owner: QWidget, holder: QWidget, adapter: type[Adapter], key: str, sub: Node, style: dict,
-        where: str, links: frozenset[str], page_keys: set[str],
+        self, owner: QWidget, holder: QWidget, adapter: type[Adapter], key: str, sub: Node, style: dict, where: str,
     ) -> None:
         """배치에 드는 node 하나 - 부모를 주며 생성, 채움, 부모의 adapter 로 넣기."""
         _where = f"{where}.{key}"
@@ -127,21 +118,15 @@ class _Build:
         owner.items.put(key, _child, _where)
         _child.setObjectName(key)
         self.keys.add(key)
-        page_keys.add(key)
-        if callable(getattr(_child, "regions", None)):
-            self.checks.append((_where, set(_child.regions()), links, page_keys))
         if _own is not None:
-            self.fill(
-                _child, _child, _own, sub, style, _where, window=False, title=None, links=links, page_keys=page_keys,
-            )
+            self.fill(_child, _child, _own, sub, style, _where, window=False, title=None)
         else:
             _container_only(sub, _where)
             if sub.style:
                 self.sheets.append((_child, Cascade(style, sub.style, _where)))
         Put(holder, adapter, _child, sub.title if sub.title is not None else key, sub.place, _where)
 
-    def link(self, owner: QWidget, key: str, sub: Node, style: dict, where: str,
-             links: frozenset[str]) -> None:
+    def link(self, owner: QWidget, key: str, sub: Node, style: dict, where: str) -> None:
         """배치에 안 드는 node 하나 - 늘 popup."""
         _where = f"{where}.{key}"
         if sub.place:
@@ -153,7 +138,7 @@ class _Build:
         owner.link.put(key, _pop, _where)
         self.keys.add(key)
         if _adapter is not None:
-            self.fill(_pop, _holder, _adapter, sub, style, _where, window=True, title=key, links=links, page_keys=set())
+            self.fill(_pop, _holder, _adapter, sub, style, _where, window=True, title=key)
             return
         _container_only(sub, _where)
         _style = Cascade(style, sub.style, _where) if sub.style else style
@@ -172,12 +157,11 @@ class _Build:
         Make_menu(owner, _host, tree, f"{where}.{at}")
 
     def apply(self) -> None:
-        """다 지은 뒤 - 영역 이름을 검사하고 시트를 걺. 모든 key 를 안 뒤라 둘 다 여기서.
+        """다 지은 뒤 - 시트를 걺. 모든 key 를 안 뒤라 여기서.
 
         Raises:
-            KeyError: `Check_regions` 와 같음. style selector 의 맨 이름이 node key 이면서 클래스 이름일 때.
+            KeyError: style selector 의 맨 이름이 node key 이면서 클래스 이름일 때.
         """
-        Check_regions(self.checks)
         for _w, _style in self.sheets:
             for _name in sorted(Key_names(_style, self.keys)):
                 if Is_class(_name):
@@ -199,7 +183,7 @@ def Fill(widget: QWidget, config: Node, style: dict | None = None) -> None:
     Raises:
         TypeError: `Node` 가 아닐 때, `widget` 이 `object_type` 의 틀이 아닐 때, 생성자가 인자를 안 받을 때.
         ValueError: `Check_node` 와 같음, root 의 `place`, `layout` 없이 `items` 나 `action`, root items 에 container 가 아닌 것.
-        KeyError: 없는 이름, 겹치는 key, 없는 영역 이름일 때.
+        KeyError: 없는 이름, 겹치는 key 일 때.
     """
     Check_node(config)
     _frame = Find_at(config.object_type, ROOT)
@@ -223,8 +207,5 @@ def Fill(widget: QWidget, config: Node, style: dict | None = None) -> None:
     else:
         _holder, _adapter = _body, Adapter
     _job = _Build()
-    _job.fill(
-        widget, _holder, _adapter, config, dict(style or {}), ROOT, window=True, title=None, links=frozenset(),
-        page_keys=set(),
-    )
+    _job.fill(widget, _holder, _adapter, config, dict(style or {}), ROOT, window=True, title=None)
     _job.apply()

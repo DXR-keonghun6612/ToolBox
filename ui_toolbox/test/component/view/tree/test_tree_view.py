@@ -1,4 +1,4 @@
-"""tree 보기 - 깊이, 목록 순번, 목록 안 목록 한 줄, dict 목록, open 흐름.
+"""tree 보기 - 깊이, 목록 순번, 목록 안 목록 한 줄, dict 목록, 더블클릭 흐름.
 
 입력 문서 : 깊이 셋의 dict, 값 목록, 목록의 목록, dict 목록, None.
 """
@@ -30,7 +30,7 @@ def _rows(item, pad: str = "") -> list[tuple[str, str]]:
 
 def test_tree_view_flow():
     # 단계 : 펼치기 - depth 2
-    _t = Tree_view(depth=2, open={"detections": "dets", "pose": "pose_view"})
+    _t = Tree_view(depth=2)
     _t.set_doc(_DOC)
     _r = dict(_rows(_t.invisibleRootItem()))
     assert _r["classification"] == "{2}" and _r["  class_name"] == "bolt", "expand: dict children, count"
@@ -42,21 +42,21 @@ def test_tree_view_flow():
     _k = [_v for _key, _v in _rows(_t.invisibleRootItem()) if _key.strip() in ("0", "1")]
     assert "[1, 2, 3, ..., 6]" in _k and "[7, 8]" in _k, f"list in list: {_k}"
 
-    # 단계 : dict 목록, open 키 - 안 펼침
-    _keys = [_key for _key, _ in _rows(_t.invisibleRootItem())]
-    assert _r["detections"] == "[2]" and _r["pose"] == "{1}", "open key: count only"
-    assert "  x" not in _keys, "open key: no children"
+    # 단계 : dict 목록 - 안 펼침, 원소 수만. dict 는 깊이까지 펼침
+    _rows_ = _rows(_t.invisibleRootItem())
+    assert _r["detections"] == "[2]", "dict list: count only"
+    assert ("pose", "{1}") in _rows_ and ("  x", "1") in _rows_, "dict: expanded within depth"
 
-    # 단계 : open - 더블클릭에 영역과 값
+    # 단계 : 더블클릭 - 노드의 key 글자와 값, 무엇을 할지는 page
     _got: list = []
-    _t.open_requested.connect(lambda r, v: _got.append((r, v)))
+    _t.double_clicked.connect(lambda k, v: _got.append((k, v)))
     _root = _t.invisibleRootItem()
     for _i in range(_root.childCount()):
         _t.itemDoubleClicked.emit(_root.child(_i), 0)
-    assert _got == [("dets", _DOC["detections"]), ("pose_view", _DOC["pose"])], f"open : {_got}"
+    assert _got == list((_k, _v) for _k, _v in _DOC.items()), f"double click: {_got}"
 
     # 실패 갈래 : 짓기, 문서
-    for _kw, _err in ((dict(depth=0), ValueError), (dict(depth="2"), TypeError), (dict(depth=1, open={"a": 3}), TypeError)):
+    for _kw, _err in ((dict(depth=0), ValueError), (dict(depth="2"), TypeError)):
         with pytest.raises(_err):
             Tree_view(**_kw)
     with pytest.raises(TypeError):

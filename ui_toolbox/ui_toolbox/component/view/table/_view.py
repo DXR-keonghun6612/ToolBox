@@ -4,9 +4,7 @@
 파일을 안 읽음 - 받은 것을 쓸 꼴로 바꾸는 것은 page.
 
 여럿 선택 - Ctrl 로 하나씩, Shift 로 구간. 선택한 자리들은 `selection`, 마지막에 짚은 하나는 `current`.
-
-`open` - 표 설정에 붙으면 선택한 행이 바뀔 때 그 행 dict 를, 칸에 붙으면 그 칸을 더블클릭할 때 그 칸 값을
-`open_requested(영역, 보낼 것)` 로 냄. 영역에 넘기는 것은 page.
+선택, 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page.
 
 행 위 오른쪽 클릭이 메뉴 `menu` - 항목은 소비처가 넣고 뺌, 비면 안 뜸. `export_action`(`CSV 내보내기`)도 그 항목 하나.
 CSV 는 선택한 행을, 선택한 것이 없으면 보이는 행 전부. 칸은 보이는 칸. 내보내기 자체는 `_export`.
@@ -46,7 +44,6 @@ class Table_view(QWidget):
     Attributes:
         selected: 마지막에 짚은 행의 원본 자리. 선택한 것이 없으면 `-1`
         double_clicked: 칸 더블클릭. `(원본 자리, 칸 이름)`. 편집 칸도 냄 - 거르는 것은 소비처
-        open_requested: `(영역 이름, 보낼 것)`. 행 dict 또는 칸 값
         edited: 사람이 칸 값을 바꿈(편집, 체크). `(원본 자리, 칸 이름, 새 값)`
         menu: 행 위 오른쪽 클릭 메뉴 - 소비처가 항목을 넣고 뺌
         export_action: `menu` 의 `CSV 내보내기`
@@ -54,14 +51,12 @@ class Table_view(QWidget):
 
     selected       = Signal(int)
     double_clicked = Signal(int, str)
-    open_requested = Signal(str, object)
     edited         = Signal(int, str, object)
 
-    def __init__(self, columns: list[dict], open: str | None = None, filterable: bool = True, fit_rows: int = 1000,
+    def __init__(self, columns: list[dict], filterable: bool = True, fit_rows: int = 1000,
                  parent: QWidget | None = None) -> None:
         """Args:
-        columns: 칸 선언. 칸의 `open` 은 더블클릭에 그 칸 값을 냄.
-        open: 선택한 행 dict 를 보낼 영역 이름. 비면 안 냄.
+        columns: 칸 선언.
         filterable: 거르기 줄을 붙이나.
         fit_rows: 내용 맞춤 칸이 잴 행 수 - 보이는 차례의 앞에서. `0` 은 화면에 든 행만, `-1` 은 보이는 행 전부.
         parent: 부모 위젯.
@@ -75,7 +70,6 @@ class Table_view(QWidget):
         if fit_rows < -1:
             raise ValueError(f"fit_rows must be -1 or more - got {fit_rows}")
         super().__init__(parent)
-        self._open = open
         self._model = Table_model(columns, self)
 
         self._view = QTreeView()
@@ -156,13 +150,6 @@ class Table_view(QWidget):
             self._filter.clear()                    # textChanged 가 model 의 거르기를 비움
         self._model.sort(-1)
 
-    def regions(self) -> set[str]:
-        """`open_requested` 가 낼 수 있는 영역 이름 - 표의 `open`, 칸의 `open`."""
-        _out = {_c["open"] for _c in self._model.columns() if _c["open"] is not None}
-        if self._open is not None:
-            _out.add(self._open)
-        return _out
-
     # ── 선택 ──────────────────────────────────────────────────────────────────
     def current(self) -> int:
         """마지막에 짚은 행의 원본 자리. 없으면 `-1`. 여럿을 선택해도 하나."""
@@ -186,7 +173,7 @@ class Table_view(QWidget):
         """원본 자리들의 행을 선택 - 앞의 선택은 풀림, 안 보이는 행은 건너뜀. 짚은 행은 첫 것(없으면 그대로).
 
         Args:
-            notify: `selected`, `open_requested` 를 내나. 코드가 선택한 것을 되받지 않으려면 거짓.
+            notify: `selected` 를 내나. 코드가 선택한 것을 되받지 않으려면 거짓.
         """
         _rows = [_r for _r in (self._model.shown(_at) for _at in ats) if _r >= 0]
         _last = self._model.columnCount() - 1
@@ -207,17 +194,11 @@ class Table_view(QWidget):
         self._model.cycle(section, keep=bool(_shift))
 
     def _on_selection(self, *_args) -> None:
-        _at = self.current()
-        self.selected.emit(_at)
-        if self._open is not None and _at >= 0:
-            self.open_requested.emit(self._open, self._model.row(_at))
+        self.selected.emit(self.current())
 
     def _on_double(self, index: QModelIndex) -> None:
-        _at = self._model.source(index.row())
         _col = self._model.columns()[index.column()]
-        self.double_clicked.emit(_at, _col["name"])
-        if _col["open"] is not None:
-            self.open_requested.emit(_col["open"], self._model.row(_at).get(_col["name"]))
+        self.double_clicked.emit(self._model.source(index.row()), _col["name"])
 
     # ── 칸 숨기기, 폭 ─────────────────────────────────────────────────────────
     def set_hidden(self, names: set[str]) -> None:

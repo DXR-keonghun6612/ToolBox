@@ -62,7 +62,7 @@ graph RL
 - 자식을 받는 법은 클래스마다 adapter - container 클래스 없음
 - container 는 접근 범위 - 부모는 자식을 앎, 자식은 부모, 형제를 모름
 - 독립 창 없음 - root main 하나, 나머지는 popup
-- component 는 영역 열기 신호(`open_requested`)만 - 영역 이름은 config, 지을 때 검사
+- component 는 자기 사건(선택, 더블클릭)만 신호로 - 그것으로 무엇을 열지는 page 를 상속한 소비처 코드
 - 진행 화면은 받는 자리와 신호만 - job 은 소비처
 - page 의 기본 틀(`Main`, `Popup`)은 config 를 모름 - 소비처 page 가 틀을 상속하고 `Fill(self, Node)` 로 채움
 - node 하나하나가 같은 꼴의 `Config`(`Node`), 재귀 - 지을 것은 `object_type`, 틀 node 의 본문 배치는 `layout`. 읽기(`file@`,
@@ -78,7 +78,6 @@ graph RL
 | `Control_group` | 묶음 - 안의 control 값을 `{key: 값}` 으로. key 는 설정의 field 이름 | config 의 입력 칸 묶음 |
 | `Progress` | 기능 - 진행 받기. 어느 스레드에서나 받아 보일 것을 신호로 | 진행 화면의 조합 |
 | `Runner` | 부모 - 일을 작업 스레드에서. `work`, `stop`, `busy`, `finished`, 끝 요약은 `Summary` override | 소비처 작업 실행 |
-| `regions()` | 계약 - `open_requested` 가 낼 영역 이름 | `Table_view`, `Tree_view` |
 | `Adapter` | 부모 - 자식을 받는 component | `Head`, `Section`, Qt 상자 |
 | `Editor_base` | 부모 - 도구 선언, 툴바 | `Raster_editor` |
 | `Main` | 부모 - root 창, 닫힐 때 멈출 것(`on_close`). config 를 모름 | 소비처 root page |

@@ -1,6 +1,6 @@
 """table 칸 선언 - 검사, 값 검사, 보일 글자, 정렬 자리.
 
-칸 선언은 dict 하나 - `name`, `type`, `editable`, `open`, `width`(폭 비율 양의 정수, 또는 `content`), `format`(보일 글자 꼴).
+칸 선언은 dict 하나 - `name`, `type`, `editable`, `width`(폭 비율 양의 정수, 또는 `content`), `format`(보일 글자 꼴).
 yaml 설정이 줌.
 
 - `width: content` 는 내용 맞춤 - 머리글과 보이는 값 중 넓은 쪽. 나머지 폭은 비율 칸이 나눔
@@ -25,7 +25,7 @@ TYPES: dict[str, type] = {"bool": bool, "int": int, "float": float, "str": str, 
 _REQUIRED = ("name", "type")
 
 #: 빠지면 그 값으로 채우는 키.
-_OPTIONAL: dict[str, Any] = {"editable": False, "open": None, "width": None, "format": None}
+_OPTIONAL: dict[str, Any] = {"editable": False, "width": None, "format": None}
 
 #: `format` 을 받는 칸 `type`.
 _FORMATTED = ("int", "float", "str")
@@ -55,7 +55,7 @@ def Check_columns(columns: list[dict]) -> list[dict]:
     Raises:
         ValueError: 키가 빠지거나 모를 때, `name` 이 겹칠 때, `type` 을 모를 때, `format` 이 그 `type` 에 안 맞을 때,
             `color` 칸이 `editable` 일 때.
-        TypeError: `editable` 이 bool 이 아닐 때, `open` 이 글자가 아닐 때, `width` 가 양의 정수, `content` 가 아닐 때,
+        TypeError: `editable` 이 bool 이 아닐 때, `width` 가 양의 정수, `content` 가 아닐 때,
             `format` 이 글자가 아닐 때.
     """
     _out: list[dict] = []
@@ -75,8 +75,6 @@ def Check_columns(columns: list[dict]) -> list[dict]:
         _full = {**_OPTIONAL, **_col}
         if not isinstance(_full["editable"], bool):
             raise TypeError(f"column {_col['name']!r}: editable must be bool - got {_full['editable']!r}")
-        if _full["open"] is not None and not isinstance(_full["open"], str):
-            raise TypeError(f"column {_col['name']!r}: open must be a region name - got {_full['open']!r}")
         _w = _full["width"]
         if _w is not None and _w != CONTENT and (type(_w) is not int or _w <= 0):
             raise TypeError(f"column {_col['name']!r}: width must be a positive int or {CONTENT!r} - got {_w!r}")

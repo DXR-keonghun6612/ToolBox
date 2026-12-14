@@ -3,7 +3,7 @@ link, action, 실패 갈래. 위젯을 안 지음.
 
 입력 `test/resource/builder/`
 - `node.yaml` : root(`qt_QSplitter`) - args, style, link `pick`(Popup 과 layout), menu action, `list`(표), `detail`(`file@`)
-- `detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`)
+- `detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view)
 - `node_bad.yaml` : 실패 경우 - key 가 경우 이름, 값이 root node
 - `missing_file.yaml` : 없는 파일을 `file@` 로 가리킴
 """
@@ -54,7 +54,7 @@ def test_node_flow():
     # step : 나눠 쓴 파일 - file@ 이 맵으로 풀림
     _detail = _root.items["detail"].items
     assert list(_detail) == ["note", "doc"], "file: map from detail.yaml"
-    assert _detail["doc"].args == {"depth": 2, "open": {"path": "pick"}}, "file: node args"
+    assert _detail["doc"].args == {"depth": 2}, "file: node args"
     with pytest.raises(FileNotFoundError):
         _node("missing_file.yaml")
         pytest.fail("file: missing file")

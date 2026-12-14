@@ -1,7 +1,5 @@
-"""table 보기 - 선택과 open, 여럿 선택, 행 바꾸기, 편집 알림, 머리글 정렬, 거르기 줄, 칸 폭, 칸 숨기기, 내용 맞춤, 메뉴,
+"""table 보기 - 선택, 더블클릭, 여럿 선택, 행 바꾸기, 편집 알림, 머리글 정렬, 거르기 줄, 칸 폭, 칸 숨기기, 내용 맞춤, 메뉴,
 CSV 파일 흐름.
-
-`open` : table 설정에 붙으면 선택한 행이 바뀔 때 행 dict, 칸에 붙으면 그 칸 더블클릭에 그 칸 값.
 """
 
 from __future__ import annotations
@@ -21,23 +19,21 @@ def _idle() -> None:
 
 
 _COLS = [{"name": "key", "type": "str", "width": 1},
-         {"name": "path", "type": "str", "open": "detail", "width": 3},
+         {"name": "path", "type": "str", "width": 3},
          {"name": "n", "type": "int", "editable": True}]
 
 
 def test_table_view_flow(tmp_path):
     # 단계 : 짓기
-    _v = Table_view(_COLS, open="summary")
+    _v = Table_view(_COLS)
     _v.set_rows([{"key": "b", "path": "/b.yaml", "n": 2, "doc": {"x": 1}}, {"key": "a", "path": "/a.yaml", "n": 1}])
     assert not _v._view.rootIsDecorated(), "build: no expand decoration"
-    _open: list = []
     _sel: list = []
-    _v.open_requested.connect(lambda r, p: _open.append((r, p)))
     _v.selected.connect(_sel.append)
 
-    # 단계 : 선택 - selected, 행 open
+    # 단계 : 선택 - selected 는 원본 자리만, 무엇을 할지는 page
     _v.select(1)
-    assert _sel == [1] and _open[-1] == ("summary", _v.rows()[1]), "select: row dict to summary"
+    assert _sel == [1], "select: source row"
     assert _v.current() == 1 and _v.selection() == [1], "select: current, selection"
 
     # 단계 : 여럿 선택 - 코드가 선택, 알림을 끄면 신호 없음, 짚은 행은 첫 것
@@ -55,15 +51,14 @@ def test_table_view_flow(tmp_path):
     _v._model.setData(_v._model.index(_v._model.shown(1), 2), 1)
     assert _edits == [(1, "n", 1)], "edited: relayed from model"
 
-    # 단계 : 칸 더블클릭 - 칸 open, open 없는 칸은 안 냄
+    # 단계 : 칸 더블클릭 - 원본 자리와 칸 이름, 어느 칸이든
     _dbl: list = []
     _v.double_clicked.connect(lambda at, name: _dbl.append((at, name)))
     _model = _v._model
     _v._view.doubleClicked.emit(_model.index(_model.shown(0), 1))
-    assert _open[-1] == ("detail", "/b.yaml") and _dbl[-1] == (0, "path"), "double click: cell value to detail"
-    _n = len(_open)
-    _v._view.doubleClicked.emit(_model.index(0, 2))
-    assert len(_open) == _n, "double click: silent without open"
+    assert _dbl[-1] == (0, "path"), "double click: source row, column name"
+    _v._view.doubleClicked.emit(_model.index(_model.shown(1), 2))
+    assert _dbl[-1] == (1, "n"), "double click: any column"
 
     # 단계 : 머리글 정렬, 거르기 줄, 초기화
     _v._on_header(2)

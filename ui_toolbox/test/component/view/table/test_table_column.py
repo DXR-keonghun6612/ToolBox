@@ -1,6 +1,6 @@
 """table 칸 선언 - 검사, 값 검사, 보일 글자, 정렬 열쇠 흐름.
 
-칸 선언 : dict - `name`, `type`(bool, int, float, str, color), `editable`(없으면 거짓), `open`,
+칸 선언 : dict - `name`, `type`(bool, int, float, str, color), `editable`(없으면 거짓),
 `width`(비율 양의 정수 또는 `content`, 없으면 None), `format`(없으면 None).
 """
 
@@ -13,22 +13,21 @@ from ui_toolbox.component.view.table._column import Blank, Check_columns, Check_
 
 def test_table_column_flow():
     # 단계 : 검사 - 빠진 선택 키를 채운 사본
-    _cols = Check_columns([{"name": "k", "type": "str", "open": "detail", "width": 3}, {"name": "n", "type": "float"}])
-    assert _cols[0] == {"name": "k", "type": "str", "editable": False, "open": "detail", "width": 3, "format": None}, \
+    _cols = Check_columns([{"name": "k", "type": "str", "width": 3}, {"name": "n", "type": "float"}])
+    assert _cols[0] == {"name": "k", "type": "str", "editable": False, "width": 3, "format": None}, \
         "check: optional keys filled"
-    assert _cols[1]["editable"] is False and _cols[1]["open"] is None and _cols[1]["width"] is None, \
-        "check: defaults False, None"
+    assert _cols[1]["editable"] is False and _cols[1]["width"] is None, "check: defaults False, None"
     assert Check_columns([{"name": "n", "type": "int", "width": "content"}])[0]["width"] == "content", \
         "check: width content"
 
     # 실패 갈래 : 검사 - format 은 int, float, str 칸에 맞는 spec 만, color 는 편집 안 됨
-    for _bad in ([{"name": "a"}], [{"name": "a", "type": "str", "size": 3}],
+    for _bad in ([{"name": "a"}], [{"name": "a", "type": "str", "size": 3}], [{"name": "a", "type": "str", "open": "x"}],
                  [{"name": "a", "type": "str"}, {"name": "a", "type": "int"}], [{"name": "a", "type": "list"}],
                  [{"name": "a", "type": "bool", "format": ","}], [{"name": "a", "type": "str", "format": ".1%"}],
                  [{"name": "a", "type": "color", "editable": True}]):
         with pytest.raises(ValueError):
             Check_columns(_bad)
-    for _bad in ([{"name": "a", "type": "str", "editable": 1}], [{"name": "a", "type": "str", "open": 3}],
+    for _bad in ([{"name": "a", "type": "str", "editable": 1}],
                  [{"name": "a", "type": "str", "width": 0}], [{"name": "a", "type": "str", "width": 1.5}],
                  [{"name": "a", "type": "str", "width": True}], [{"name": "a", "type": "str", "width": "wide"}],
                  [{"name": "a", "type": "int", "format": 3}]):

@@ -4,7 +4,7 @@
 - 깊이 `depth` 까지 펼침. 맨 위 키가 1 단. 그보다 깊은 dict, 목록은 원소 수만
 - 목록 안의 목록은 값 칸에 한 줄 - 처음 셋, 줄임표, 마지막 하나
 - 원소가 모두 dict 인 목록은 안 펼침 - 원소 수만
-- `open` 에 적힌 키는 자료형과 상관없이 안 펼침. 그 노드를 더블클릭하면 `open_requested(영역, 값)`. 영역에 넘기는 것은 page
+- 더블클릭은 신호만 - 그것으로 무엇을 할지(다른 page 열기 등)는 page
 """
 
 from __future__ import annotations
@@ -18,8 +18,6 @@ __all__ = ["Tree_view"]
 
 #: 노드가 드는 값의 자리 - 더블클릭이 보낼 것.
 _VALUE = Qt.ItemDataRole.UserRole
-#: 노드가 여는 영역 이름의 자리. 없으면 None.
-_REGION = Qt.ItemDataRole.UserRole + 1
 
 
 def _count(value: dict | list) -> str:
@@ -49,39 +47,28 @@ class Tree_view(QTreeWidget):
     """JSON 꼴 문서 하나.
 
     Attributes:
-        open_requested: `(영역 이름, 그 노드의 값)`
+        double_clicked: 노드 더블클릭. `(그 노드의 key 글자, 그 노드의 값)`
     """
 
-    open_requested = Signal(str, object)
+    double_clicked = Signal(str, object)
 
-    def __init__(self, depth: int, open: dict[str, str] | None = None,
-                 parent: QWidget | None = None) -> None:
+    def __init__(self, depth: int, parent: QWidget | None = None) -> None:
         """Args:
         depth: 펼치는 깊이. 맨 위 키가 1 단.
-        open: `문서 키 -> 영역 이름`. 그 키의 노드는 안 펼치고 더블클릭에 엶.
         parent: 부모 위젯.
 
         Raises:
             ValueError: `depth` 가 1 보다 작을 때.
-            TypeError: `depth` 가 int 가 아닐 때, `open` 의 키 · 영역이 글자가 아닐 때.
+            TypeError: `depth` 가 int 가 아닐 때.
         """
         if type(depth) is not int:
             raise TypeError(f"depth must be int - got {depth!r}")
         if depth < 1:
             raise ValueError(f"depth must be >= 1 - got {depth}")
-        _open = dict(open or {})
-        for _k, _v in _open.items():
-            if not isinstance(_k, str) or not isinstance(_v, str):
-                raise TypeError(f"open must map str doc key -> str region - got {_k!r}: {_v!r}")
         super().__init__(parent)
         self._depth = depth
-        self._open = _open
         self.setHeaderLabels(["key", "값"])
         self.itemDoubleClicked.connect(self._on_double)
-
-    def regions(self) -> set[str]:
-        """`open_requested` 가 낼 수 있는 영역 이름 - `open` 의 값."""
-        return set(self._open.values())
 
     def set_doc(self, doc: dict) -> None:
         """문서를 갈아끼움. 깊이까지 펼친 채로.
@@ -110,9 +97,6 @@ class Tree_view(QTreeWidget):
         _inline = in_list and isinstance(value, list)
         _item = QTreeWidgetItem(parent, [str(key), _line(value) if _inline else self._text(value)])
         _item.setData(0, _VALUE, value)
-        if not in_list and key in self._open:
-            _item.setData(0, _REGION, self._open[key])
-            return
         if _inline or level >= self._depth:
             return
         if isinstance(value, dict):
@@ -132,6 +116,4 @@ class Tree_view(QTreeWidget):
         return str(value)
 
     def _on_double(self, item: QTreeWidgetItem, _column: int) -> None:
-        _region = item.data(0, _REGION)
-        if _region is not None:
-            self.open_requested.emit(_region, item.data(0, _VALUE))
+        self.double_clicked.emit(item.text(0), item.data(0, _VALUE))

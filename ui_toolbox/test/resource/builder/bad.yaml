@@ -74,25 +74,6 @@ layout_without_body:
   layout: qt_QVBoxLayout
   link: {p: {object_type: qt_QDialog, layout: qt_QVBoxLayout}}
 
-# 영역 이름
-unknown_region:
-  object_type: qt_QWidget
-  layout: qt_QVBoxLayout
-  items:
-    part:
-      object_type: qt_QVBoxLayout
-      items: {table: {object_type: Table_view, args: {columns: [], open: nowhere}}}
-sibling_link:
-  object_type: qt_QWidget
-  layout: qt_QVBoxLayout
-  items:
-    own:
-      object_type: qt_QVBoxLayout
-      link: {pick: {object_type: Popup, layout: qt_QVBoxLayout}}
-    other:
-      object_type: qt_QVBoxLayout
-      items: {table: {object_type: Table_view, args: {columns: [], open: pick}}}
-
 # action
 unknown_place: {object_type: qt_QWidget, layout: qt_QVBoxLayout, action: {tool: {}}}
 duplicate_action:

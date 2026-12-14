@@ -1,10 +1,10 @@
 """build - yaml 을 `Config_Space` 로 읽어 `Node` 로 짓고 `Fill` 로 놓는 흐름. root 틀과 본문 배치, 묶음과 경로 찾기, link,
-action, 나눠 쓴 파일, 영역 이름, style, main 틀, 짓는 차례, 실패 갈래.
+action, 나눠 쓴 파일, style, main 틀, 짓는 차례, 실패 갈래.
 
 입력 `test/resource/builder/`
 - `records.yaml` : 빈 위젯 root(`qt_QSplitter` 본문) - `records`(탭: 표, Section), `detail`(`file@./detail.yaml`),
   `canvas`(menu, context action, 제 style), link `pick`(Popup), root style
-- `detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view, `open: {path: pick}`)
+- `detail.yaml` : `items` 맵 하나 - `note`(qt_QLabel), `doc`(Tree_view)
 - `main.yaml` : `Main` root - link `pick`, `body`(`file@./detail.yaml`)
 - `order.yaml` : `host` -> `Probe_host`(제 adapter) -> `inner` -> `Probe_leaf`
 - `bad.yaml` : 실패 경우 - key 가 경우 이름, 값이 root node
@@ -134,7 +134,6 @@ _BAD = {
     "constructor_args": TypeError,
     "names_method": KeyError, "leading_underscore": ValueError, "items_on_leaf": ValueError,
     "link_not_a_window": TypeError, "layout_without_body": TypeError,
-    "unknown_region": KeyError, "sibling_link": KeyError,
     "unknown_place": ValueError, "duplicate_action": KeyError, "menu_bar_without_layout": TypeError,
     "selector_key_and_class": KeyError,
 }

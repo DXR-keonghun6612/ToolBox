@@ -21,8 +21,7 @@ items:
             object_type: Table_view
             args:
               columns:
-                - {name: k, type: str, open: detail}
-              open: pick
+                - {name: k, type: str}
       side:
         title: Side view
         object_type: Section
