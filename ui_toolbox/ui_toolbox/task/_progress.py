@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal
+from python_toolbox.flow import DONE, TOTAL
 
 __all__ = ["Progress"]
 
@@ -78,9 +79,11 @@ class Progress(QObject):
         self._line.emit(text)
 
     def Record(self, record: dict[str, Any]) -> None:
-        """python_toolbox 기록 한 줄(`Json_formatter` 의 dict) - 로그 한 줄. 기록으로 진행을 세는 것은 하위 클래스."""
+        """python_toolbox 기록 한 줄(`Json_formatter` 의 dict) - 로그 한 줄. `Run` 의 키 줄(`DONE`, `TOTAL` 이 담김)이면 그 진행."""
         self.Line(f"{record.get('time', '')} {record.get('level', '')} {record.get('name', '')} - "
                   f"{record.get('message', '')}")
+        if DONE in record and TOTAL in record:
+            self.Report(int(record[DONE]), int(record[TOTAL]))
 
     def End(self, code: int, message: str = "") -> None:
         """끝.

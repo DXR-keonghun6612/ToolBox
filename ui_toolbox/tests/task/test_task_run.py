@@ -9,6 +9,8 @@ import threading
 
 import pytest
 from PySide6.QtTest import QTest
+from python_toolbox.constant import Code, Result
+from python_toolbox.flow import Run_Code
 
 from ui_toolbox.task._run import Runner
 
@@ -66,6 +68,17 @@ def test_runner_flow():
     _wait(lambda: not _r.running)
     assert _done[-1] == "stopped", "stop: work ended by the stop"
     _r.Request_stop()   # 안 돌 때는 아무 일 없음
+
+    # step : default summary of results - a Result as is, key -> Result counted, the first failure's code or STOPPED
+    _r.Start(lambda: Result(Code.FAILED, "why"))
+    _wait(lambda: not _r.running)
+    assert _ended[-1] == (int(Code.FAILED), "why"), f"summary: one result {_ended[-1]}"
+    _r.Start(lambda: {"a": Result(Code.OK), "b": Result(Run_Code.STOPPED), "c": Result(Run_Code.LOCKED, "x")})
+    _wait(lambda: not _r.running)
+    assert _ended[-1] == (int(Run_Code.LOCKED), "키 3 - 성공 1, 실패 1, 멈춤 1"), f"summary: key results {_ended[-1]}"
+    _r.Start(lambda: {"a": Result(Code.OK), "b": Result(Run_Code.STOPPED)})
+    _wait(lambda: not _r.running)
+    assert _ended[-1] == (int(Run_Code.STOPPED), "키 2 - 성공 1, 실패 0, 멈춤 1"), f"summary: stopped only {_ended[-1]}"
 
     # step : summary by a subclass - code and text from the result
     _c = _Counted()
