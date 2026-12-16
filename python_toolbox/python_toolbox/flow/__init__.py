@@ -30,6 +30,8 @@ from .job import Job
 START_METHOD = "spawn"
 #: 키 state 폴더의 잠금 파일 - `(job, 키)`.
 LOCK_FILE = ".lock"
+#: 키 줄 `extra` 의 진행 수 - 끝난 키 수, 전체 키 수.
+DONE, TOTAL = "done", "total"
 
 #: 워커가 같은 job 을 다시 지을 재료 - `(맨 위 meta, 경로, 클래스, 바탕, 설정 field)`.
 _Spec = tuple[dict[str, Any] | None, str, type[Job], str, dict[str, Any]]
@@ -76,6 +78,9 @@ def Run(
         stop: 멈춤 신호(`Stop_signal`) - 키 사이, 하위 job 사이, `Work` 가 봄. 비면 멈추지 않는 실행.
         **values: 실행 값 - 그 job 의 기능 설정을 덮음. 하위 job 에도 감.
 
+    키마다 job logger 에 키 줄(`key ended`, `key failed`) - `extra` 에 진행 수 `DONE`(끝난 키 수), `TOTAL`(키 수). 워커가 있어도
+    결과를 받는 이 프로세스에서 셈.
+
     Returns:
         키 -> 종료 상태. 멈추면 아직 안 돈 키는 빠짐.
 
@@ -98,7 +103,8 @@ def Run(
             for _key in _keys:
                 if _stop.is_set():
                     break
-                _results[_key] = _Report(job, _key, *_Key(job, _key, values, save, _stop))
+                _results[_key] = _Report(
+                    job, _key, *_Key(job, _key, values, save, _stop), len(_results) + 1, len(_keys))
             return _results
         _spec = _Rebuild_spec(job)
         with ProcessPoolExecutor(
@@ -109,7 +115,8 @@ def Run(
             for _future in as_completed(_futures):
                 _outcome = _future.result()
                 if _outcome is not None:
-                    _results[_futures[_future]] = _Report(job, _futures[_future], *_outcome)
+                    _results[_futures[_future]] = _Report(
+                        job, _futures[_future], *_outcome, len(_results) + 1, len(_keys))
             return {_k: _results[_k] for _k in _keys if _k in _results}
     finally:
         if job.config.log is not None:
@@ -145,9 +152,9 @@ def _Key(
         return Result(Code.FAILED, f"{type(_e).__name__}: {_e}"), traceback.format_exc()
 
 
-def _Report(job: Job, key: str, result: Result, trace: str) -> Result:
-    """키 결과 한 줄 - 성공, 멈춤은 INFO, 그 밖은 ERROR(`code`, `reason`, `trace`)."""
-    _extra = {"key": key, "code": int(result.code), "reason": result.reason}
+def _Report(job: Job, key: str, result: Result, trace: str, done: int, total: int) -> Result:
+    """키 결과 한 줄 - 성공, 멈춤은 INFO, 그 밖은 ERROR(`code`, `reason`, `trace`). 진행 수 `DONE`, `TOTAL` 을 담음."""
+    _extra = {"key": key, "code": int(result.code), "reason": result.reason, DONE: done, TOTAL: total}
     if result.code in (Code.OK, Run_Code.STOPPED):
         job.log.info("key ended", extra=_extra)
     else:

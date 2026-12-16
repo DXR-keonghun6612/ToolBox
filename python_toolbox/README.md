@@ -63,6 +63,7 @@ graph RL
   실행(`Run`)
 - 멈춤은 실행의 것 - 부르는 쪽이 `Stop_signal()` 로 만들어 `Run(stop=)` 에, 하위 job, 워커, `Work` 인자에 같은 신호
 - 모든 job 의 `Run` 은 `Work` 를 부름 - 키 단위 처리(잠금, state 얻기, 성공이고 `save` 면 `Job.Save`)는 `Run`
+- 키 줄(`key ended`, `key failed`)은 `Run` 만 냄 - `extra` 에 진행 수 `DONE`, `TOTAL`. 워커가 있어도 결과를 받는 쪽에서 셈
 - 기본 `Work` 는 차례 목록(`ORDER`)의 하위 job 을 돌림 - 이 state 의 값을 하위 job 의 `INPUTS` 로 그대로 넘기고, 성공하면
   같은 이름 field 를 이 state 에 덮음. 차례 목록은 위에서 자동으로 돌릴 때만 선언, 비면 경고
 - job 은 state 하나와 그 키를 쥠 - 같은 키면 그대로, 다른 키면 새로 지음(`Make_state`, 부모가 있으면 부모 state 의 `INPUTS` -
