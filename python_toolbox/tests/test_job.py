@@ -1,6 +1,7 @@
 """flow - meta 트리로 job 을 지어 멤버로 쥐고, 키마다 state 를 얻어 일하고 성공하면 바뀐 field 를 씀. 차례 목록(`ORDER`)과
 결과로 부모 state 덮어쓰기, `INPUTS` 로 부모 state 에서 입력 가져오기, 쥔 state 그대로 쓰기와 `Clear`, 저장 flag, 종료 상태(돌려준
-`Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커, 워커 하나의 프로세스(`isolate`), 멈춤 신호(하위 job 의 `Work`, 워커까지), CLI.
+`Result`, `Job_Error`, 예외), 키 줄의 진행 수(`DONE`, `TOTAL`), 잠금, 멈춤, 워커, 워커 하나의 프로세스(`isolate`), 멈춤 신호(하위
+job 의 `Work`, 워커까지), CLI.
 
 입력 `tests/resource/flow/`
 - `meta.yaml` : `workspace: .`, `save_root: out`, `log`(`DEBUG`, JSON `events.jsonl`), `steps` 셋
@@ -15,6 +16,7 @@ workspace 는 빈 폴더(`tmp_path`) - cwd 를 거기로 옮김. 저장 바탕�
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
@@ -27,13 +29,19 @@ import pytest
 from support._jobs import Custom_Code, Half, Model_Config, Pid_Write, Region_State, Segment, Stop_Wait
 
 from python_toolbox.constant import Code, Result
-from python_toolbox.flow import LOCK_FILE, Build, Main, Run, Run_Code, Stop_signal
+from python_toolbox.flow import DONE, LOCK_FILE, TOTAL, Build, Main, Run, Run_Code, Stop_signal
 from python_toolbox.flow.job import Job
 from python_toolbox.output.log import LOG_DIR, Detach
 from python_toolbox.system import File_Lock
 
 _RES = Path(__file__).parent / "resource" / "flow"
 _OK = Result(Code.OK)
+
+
+def _Counts(records: list[logging.LogRecord], logger: str) -> list[tuple[int, int]]:
+    """그 logger 의 키 줄마다 `(DONE, TOTAL)` - 나온 차례."""
+    return [(getattr(_r, DONE), getattr(_r, TOTAL)) for _r in records
+            if _r.name == logger and _r.getMessage() in ("key ended", "key failed")]
 
 
 def _State(folder: Path) -> Region_State:
@@ -60,7 +68,7 @@ def _Stop_while_working(
     return _got
 
 
-def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     monkeypatch.chdir(tmp_path)
     _file = str(_RES / "meta.yaml")
     _out = tmp_path / "out"
@@ -128,7 +136,10 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     # step : end states - returned Result, Job_Error from deep, any other error is FAILED, a step's is the parent's
     _coded = _top.group.coded
+    caplog.clear()
+    caplog.set_level(logging.INFO, logger="job")   # `Detach` 가 level 을 되돌림 - 셀 때마다
     _results = Run(_coded, ["ok", "bad", "warn", "boom"])
+    assert _Counts(caplog.records, _coded.log.name) == [(1, 4), (2, 4), (3, 4), (4, 4)], "end: progress on key lines"
     assert _results["ok"] == _OK, "end: ok"
     assert _results["bad"] == Result(Custom_Code.CUSTOM, "custom failure"), "end: own code by Job_Error"
     assert _results["warn"] == Result(Custom_Code.CUSTOM, "returned failure"), "end: returned state"
@@ -155,8 +166,11 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # step : workers - keys split to worker processes rebuilt from the same meta, state written by each
     for _k in ("a", "b"):
         Region_State(mesh="xy").Save(_out / "region" / _k)
+    caplog.clear()
+    caplog.set_level(logging.INFO, logger="job")
     _results = Run(_region.segment, ["a", "b"], workers=2)
     assert _results == {"a": _OK, "b": _OK}, f"workers: ok {_results}"
+    assert _Counts(caplog.records, _region.segment.log.name) == [(1, 2), (2, 2)], "workers: progress counted here"
     assert _State(_out / "region" / "segment" / "b").labels == [2, 32], "workers: same tree and function configs"
 
     # step : isolate - one key in a worker process, the caller is not the one that worked
