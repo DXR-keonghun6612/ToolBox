@@ -3,8 +3,9 @@
 설정 - `test_model`(`patch`, `depth`) 기능 설정, `test_job`(`Job_Config` + `epochs`, 0 이하 거부) job 설정.
 state - `Region_State`(`mesh` 글, `labels` 번호 목록). 부모와 하위 job가 같이 씀.
 job - `JOBS` 에 등록, 이름은 meta 트리의 job 이름.
-- `segment` : `mesh` 를 부모에서 가져가 `labels` 를 `[len(mesh), 기능 설정 patch 또는 0]` 으로
-- `region` : 하위 job `segment` 를 선언, state `Region_State`
+- `segment` : `mesh` 를 부모에서 가져가(`INPUTS`) `labels` 를 `[len(mesh), 기능 설정 patch 또는 0]` 으로
+- `region` : 하위 job `segment` 를 선언하고 차례 목록(`ORDER`)에 둠, state `Region_State`
+- `half` : state `labels` 를 `[1]` 로 고치고 `Result(CUSTOM)` 을 돌려줌 - 실패한 키는 저장 안 됨을 볼 때
 - `train` : `save_root/<키>/done.txt` 에 `<epochs> <model.patch> <tag>`
 - `coded` : 키 `bad` 는 `Job_Error(CUSTOM)`, `boom` 은 예외, `warn` 은 `Result(CUSTOM)` 을 돌려줌, 나머지는 성공
 - `pid_wait` : 키마다 `save_root/<키>.pid` 에 자기 pid, `LIMIT` 초 잠 - 워커가 부모를 따라 끝나는지 볼 때
@@ -59,7 +60,7 @@ class Region_State(Data_Schema):
 @JOBS.Register("segment")
 class Segment(Job):
     STATE = Region_State
-    READS = ("mesh",)
+    INPUTS = ("mesh",)
 
     def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
         _model = values.get("model")
@@ -70,7 +71,17 @@ class Segment(Job):
 @JOBS.Register("region")
 class Region(Job):
     STATE = Region_State
+    ORDER = ("segment",)
     segment: Segment
+
+
+@JOBS.Register("half")
+class Half(Job):
+    STATE = Region_State
+
+    def Work(self, key: str, state: Any, parent: Any, stop: Any, **values: Any) -> Result:
+        state.labels = [1]
+        return Result(Custom_Code.CUSTOM, "changed then failed")
 
 
 @JOBS.Register("train")
