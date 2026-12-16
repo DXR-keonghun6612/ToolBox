@@ -6,7 +6,7 @@
 
 계층 여섯 - `constant`, `registry`, `system`, `clock`, `output/text` <- `file` <- `schema/` <- `config` <- `output/log` <-
 `flow/`. 같은 계층은 서로 모름. `schema/` 안은 `_type` <- `_identity`, `_folder` - `file` 을 아는 것은 `_folder` 뿐.
-`flow/` 안은 `job` <- `build` <- `__init__`.
+`flow/` 안은 `error` <- `job` <- `build` <- `__init__`.
 화살표는 직접 import - 다른 화살표로 닿는 참조는 뺌, 등록표를 만드는 import 는 그림.
 
 ```mermaid
@@ -32,9 +32,10 @@ graph RL
         folder["<b>_folder.py</b><br/>Save, Load, DATA_FILE"]
     end
     subgraph flow [flow/]
+        error["<b>error.py</b><br/>Run_Code, Job_Error, Key_Stopped"]
         job["<b>job.py</b><br/>Job, Job_Config, JOBS"]
         build["<b>build.py</b><br/>Build"]
-        run["<b>__init__.py</b><br/>Run, Main, Run_Code, Job_Error, Follow_parent"]
+        run["<b>__init__.py</b><br/>Run, Main, Follow_parent"]
     end
     file -->|Result 상속, Code 이어 붙임| constant
     file -->|FILE_PROCESS| registry
@@ -49,6 +50,8 @@ graph RL
     log -->|시각| clock
     job -->|log field| log
     job -->|JOBS| registry
+    job -->|Key_Stopped| error
+    error -->|Code 이어 붙임| constant
     build -->|짓기| job
     run -->|meta 로 다시 짓기| build
     run -->|잠금| system
@@ -56,11 +59,15 @@ graph RL
 
 - meta 는 job 트리 하나 - 맨 위 job 의 설정(`workspace`, `save_root`, `log`), 기능 설정 `meta`, 하위 job `steps`. 공간은 `Config_Space`
 - job 이름(`steps` 의 key)이 `JOBS` 의 등록 이름 - job 설정에 `object_type` 없음. 이름의 이음이 트리 경로, 자리가 그 경로
-- `flow/` 의 `job.py` 는 job 의 선언, `build.py` 는 엮기(`Build`), `__init__.py` 는 실행(`Run`)
-- 멈춤은 실행의 것 - 부르는 쪽이 `Stop_signal()` 로 만들어 `Run(stop=)` 에, 하위 job, 워커, `Work` 인자에 같은 신호.
-  `Job` 은 실행 상태 없음
-- 부모 job 을 돌리면 하위 job 이 등록 차례대로 돌고, 성공한 하위 job 의 state 가 부모 state 의 같은 이름 field 를 덮어씀 -
-  결과를 보고 반영할 것은 하위 job 을 직접 돌림
+- `flow/` 의 `error.py` 는 결과 코드와 예외, `job.py` 는 job 의 선언, `build.py` 는 엮기(`Build`), `__init__.py` 는
+  실행(`Run`)
+- 멈춤은 실행의 것 - 부르는 쪽이 `Stop_signal()` 로 만들어 `Run(stop=)` 에, 하위 job, 워커, `Work` 인자에 같은 신호
+- 모든 job 의 `Run` 은 `Work` 를 부름 - 키 단위 처리(잠금, state 얻기, 성공이고 `save` 면 `Job.Save`)는 `Run`
+- 기본 `Work` 는 차례 목록(`ORDER`)의 하위 job 을 돌림 - 이 state 의 값을 하위 job 의 `INPUTS` 로 그대로 넘기고, 성공하면
+  같은 이름 field 를 이 state 에 덮음. 차례 목록은 위에서 자동으로 돌릴 때만 선언, 비면 경고
+- job 은 state 하나와 그 키를 쥠 - 같은 키면 그대로, 다른 키면 새로 지음(`Make_state`, 부모가 있으면 부모 state 의 `INPUTS` -
+  부모 요청은 재귀). `Clear(keep)` 은 쥔 키를 지워 다시 짓게 함, `keep` field 는 남김. 저장 위치는 job 을 지을 때 만듦
+- 결과를 보고 반영할 것은 하위 job 을 직접 `Run` - 부모 state 는 요청해 읽기만, 저장은 그 하위 job 의 자리
 - 이름 - `config` 는 설정 객체(`Config` 하위)에만, 설정 dict 와 그 파일 경로, 폴더는 `meta`(`meta`, `meta_path`, `meta_folder`)
 - `output/` 은 밖으로 내보내는 것 - 기록 선언(`log`), 터미널 글(`text`)
 - `__init__.py` 는 `file/`(다시 내보냄), `schema/`(`Data_Schema` 를 합침), `flow/`(실행 자체)에만 - 나머지는 namespace package,
@@ -76,7 +83,7 @@ graph RL
 | `Config` | 부모 - 설정. 하위 클래스는 `CONFIGS.Register(key)` 로 등록 | 설정 |
 | `Result` | 종료 상태 `(code, reason)` - `Code` 뒤에 자기 `IntEnum` 을 이어 붙여 씀 | 파일 입출력, job 의 `Work` |
 | `Job_Config` | 부모 - job 설정. 상속해 칸을 더하고 `CONFIGS.Register(config_type)` 으로 등록 | 사용처 job 의 설정 |
-| `Job` | 부모 - `STATE`, `READS`, `CONFIG`, 하위 job 멤버(annotation)를 선언, 잎은 `Work` 가 `Result` 를 돌려줌, 필요하면 `Keys`. `JOBS.Register(이름)` 으로 등록 - `Build` 전에 import | 사용처 job |
+| `Job` | 부모 - `STATE`, `INPUTS`, `ORDER`, `CONFIG`, 하위 job 멤버(annotation)를 선언, 잎은 `Work` 가 `Result` 를 돌려줌, 필요하면 `Keys`. 다른 곳(정본 등)에서 state 를 짓는 job 은 `Make_state` override. `JOBS.Register(이름)` 으로 등록 - `Build` 전에 import | 사용처 job |
 | `Follow_parent` | 함수 - 자식 프로세스가 시작할 때 부름 | 사용처가 직접 띄우는 `multiprocessing` 자식 |
 | `File_Process` | 부모 - 처리기. `_Read`, `_Write`, 반응 표 `READ_ERRORS`, `WRITE_ERRORS`. `FILE_PROCESS.Register(확장자)` 로 등록 | 새 파일 포맷 |
 
