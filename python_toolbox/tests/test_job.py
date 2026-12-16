@@ -1,12 +1,12 @@
-"""flow - meta 트리로 job 을 지어 멤버로 쥐고, 키마다 state 를 채워 일하고 바뀐 field 를 씀. 하위 job 의 등록 차례와
-결과로 부모 state 덮어쓰기, `READS` 로 부모 state 에서 입력 가져오기, 종료 상태(돌려준 `Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커,
-워커 하나의 프로세스(`isolate`), 멈춤 신호(하위 job 의 `Work`, 워커까지), CLI.
+"""flow - meta 트리로 job 을 지어 멤버로 쥐고, 키마다 state 를 얻어 일하고 성공하면 바뀐 field 를 씀. 차례 목록(`ORDER`)과
+결과로 부모 state 덮어쓰기, `INPUTS` 로 부모 state 에서 입력 가져오기, 쥔 state 그대로 쓰기와 `Clear`, 저장 flag, 종료 상태(돌려준
+`Result`, `Job_Error`, 예외), 잠금, 멈춤, 워커, 워커 하나의 프로세스(`isolate`), 멈춤 신호(하위 job 의 `Work`, 워커까지), CLI.
 
 입력 `tests/resource/flow/`
 - `meta.yaml` : `workspace: .`, `save_root: out`, `log`(`DEBUG`, JSON `events.jsonl`), `steps` 셋
   - `train` : `file@./train.yaml` - 등록한 job, 설정 `test_job`(`epochs: 3`), 기능 설정 `model`, 단순한 값 `tag`
   - `region` : 등록한 job - 선언한 하위 job `segment` 에 기능 설정 `model`
-  - `group` : 등록 안 한 이름 - 하위 job(`coded`)만 도는 job
+  - `group` : 등록 안 한 이름 - 하위 job(`coded`)만 가진 job. 차례 목록이 없어 test 가 객체에 줌
 - `model.yaml` : `test_model` - `patch: 32`, `depth: 50`
 job, state 는 `tests/support/_jobs.py` - 워커가 다시 import 함.
 
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support._jobs import Custom_Code, Model_Config, Pid_Write, Region_State, Segment, Stop_Wait
+from support._jobs import Custom_Code, Half, Model_Config, Pid_Write, Region_State, Segment, Stop_Wait
 
 from python_toolbox.constant import Code, Result
 from python_toolbox.flow import LOCK_FILE, Build, Main, Run, Run_Code, Stop_signal
@@ -84,24 +84,47 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert Run(_top.train, ["k"]) == {"k": _OK}, "leaf: ok"
     assert (_out / "train" / "k" / "done.txt").read_text() == "3 64 v1", "leaf: values reached Work"
 
-    # step : a step alone - takes the read field from the parent state, writes changed fields
-    assert Run(_region.segment, ["P1"], parent=Region_State(mesh="abc")) == {"P1": _OK}, "step: ok"
+    # step : a step alone - asks the parent for its state, takes the input field, writes changed fields
+    Region_State(mesh="abc").Save(_out / "region" / "P1")
+    assert Run(_region.segment, ["P1"]) == {"P1": _OK}, "step: ok"
     _saved = _State(_out / "region" / "segment" / "P1")
     assert (_saved.mesh, _saved.labels) == ("abc", [3, 32]), "step: taken field and result saved"
+    assert _State(_out / "region" / "P1").labels == [], "step: a step run alone leaves the parent alone"
 
-    # step : the parent - steps in registered order on the parent state, a done step's state overwrites the parent's
+    # step : held state - the same key keeps the held state, Clear makes the next one rebuilt over kept fields
+    Region_State(mesh="abcdef").Save(_out / "region" / "P1")
+    assert Run(_region.segment, ["P1"]) == {"P1": _OK}, "held: ok"
+    assert _State(_out / "region" / "segment" / "P1").labels == [3, 32], "held: the parent is not read again"
+    _region.Clear()
+    _region.segment.Clear(keep=["labels"])
+    _again = _region.segment.State("P1")
+    assert (_again.mesh, _again.labels) == ("abcdef", [3, 32]), "held: input fetched again, kept field over it"
+    assert Run(_region.segment, ["P1"]) == {"P1": _OK}, "held: ok after clear"
+    assert _State(_out / "region" / "segment" / "P1").labels == [6, 32], "held: worked on the fetched input"
+    with pytest.raises(KeyError):
+        _region.segment.Clear(keep=["ghost"])
+
+    # step : the parent - steps in order on the parent state, a done step's state overwrites the parent's
     Region_State(mesh="abcd").Save(_out / "region" / "P2")
     assert Run(_region, ["P2"]) == {"P2": _OK}, "parent: ok"
-    assert _State(_out / "region" / "segment" / "P2").labels == [4, 32], "parent: step got the parent state"
     assert _State(_out / "region" / "P2").labels == [4, 32], "parent: step result written into the parent state"
-    assert _State(_out / "region" / "P1").labels == [], "parent: a step run alone leaves the parent alone"
+    assert not (_out / "region" / "segment" / "P2").exists(), "parent: only the run job is saved"
 
-    # step : run the top - its steps in order for one key; own record under the top workspace
+    # step : save flag - a failed key and a run without save write nothing
+    _half = Half("half", tmp_path, save_root=str(_out), log=None)
+    assert Run(_half, ["h"])["h"] == Result(Custom_Code.CUSTOM, "changed then failed"), "save: failed"
+    assert _State(_out / "half" / "h").labels == [], "save: failed key not saved"
+    Region_State(mesh="ab").Save(_out / "region" / "P3")
+    assert Run(_region.segment, ["P3"], save=False) == {"P3": _OK}, "save: ok without save"
+    assert _State(_out / "region" / "segment" / "P3").labels == [], "save: nothing written without save"
+
+    # step : run the top - no order is a warning and no step; own record under the top workspace
     assert Run(_top, ["all"]) == {"all": _OK}, "top: ok"
     _events = [json.loads(_l) for _l in (tmp_path / LOG_DIR / "events.jsonl").read_text().splitlines()]
     _own = [_e for _e in _events if _e["name"] == "job"]
     assert any(_e["message"] == "key ended" for _e in _own), "top: own record"
-    assert (_out.parent / "train" / LOG_DIR).is_dir(), "top: a step with its own log declaration records in its place"
+    assert any(_e["message"] == "no order - steps not run" for _e in _own), "top: warning without order"
+    assert not (_out / "train" / "all").exists(), "top: no step run without order"
 
     # step : end states - returned Result, Job_Error from deep, any other error is FAILED, a step's is the parent's
     _coded = _top.group.coded
@@ -111,7 +134,10 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _results["warn"] == Result(Custom_Code.CUSTOM, "returned failure"), "end: returned state"
     assert _results["boom"].code == Code.FAILED, "end: other error is FAILED"
     assert "ValueError: boom" in _results["boom"].reason, "end: error in the reason"
+    _top.group.ORDER = ("coded",)   # meta 로만 엮은 묶음 - 선언할 클래스가 없음
     assert Run(_top.group, ["bad"])["bad"].code == Custom_Code.CUSTOM, "end: a step failure is the parent's"
+    assert Run(_top.group, ["warn"])["warn"] == Result(Custom_Code.CUSTOM, "group/coded: returned failure"), \
+        "end: a returned step failure names the step"
 
     # step : lock - the same (job, key) held elsewhere is LOCKED
     with File_Lock(_out / "group" / "coded" / "ok" / LOCK_FILE):
@@ -127,7 +153,9 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert re.fullmatch(r"\d{8}_\d{6}_[0-9a-f]{8}", next(iter(Run(_coded)))), "keys: default key"
 
     # step : workers - keys split to worker processes rebuilt from the same meta, state written by each
-    _results = Run(_region.segment, ["a", "b"], workers=2, parent=Region_State(mesh="xy"))
+    for _k in ("a", "b"):
+        Region_State(mesh="xy").Save(_out / "region" / _k)
+    _results = Run(_region.segment, ["a", "b"], workers=2)
     assert _results == {"a": _OK, "b": _OK}, f"workers: ok {_results}"
     assert _State(_out / "region" / "segment" / "b").labels == [2, 32], "workers: same tree and function configs"
 
@@ -136,13 +164,14 @@ def test_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert Run(_writer, ["p"], isolate=True) == {"p": _OK}, "isolate: ok"
     assert int((_out / "pid_write" / "p.pid").read_text()) != os.getpid(), "isolate: worked in another process"
 
-    # step : stop into a step - the same signal reaches the step's Work, the parent ends with the step's state
+    # step : stop into a step - the same signal reaches the step's Work, the parent ends stopped
     _chain = Job("chain", tmp_path, save_root=str(_out), log=None)
     _chain.Add_step("waiter", Stop_Wait("chain/waiter", tmp_path, save_root=str(_out), log=None))
+    _chain.ORDER = ("waiter",)
     _got = _Stop_while_working(
         lambda s: Run(_chain, ["k"], stop=s), _out / "chain" / "waiter", ["k"], "stop step")
     _stopped = Result(Run_Code.STOPPED, Run_Code.STOPPED.name)
-    assert _got == {"k": Result(Run_Code.STOPPED, f"chain/waiter: {_stopped.reason}")}, f"stop step: {_got}"
+    assert _got == {"k": _stopped}, f"stop step: {_got}"
 
     # step : stop with workers - running workers stop, a key not started is left out
     _waiter = Stop_Wait("stop_wait", tmp_path, save_root=str(_out), log=None)
