@@ -76,8 +76,8 @@ graph RL
 | `PAGES` | 등록표 - 이름 -> `Popup` 하위(`Register(name)`) | config `link` 의 `object_type`, 소비처 popup page |
 | control 이름 셋 | 계약 - `Value`, `Set_value`(신호 없음), `value_changed` | control, `Control_Group` |
 | `Control_Group` | 묶음 - 안의 control 값을 `{key: 값}` 으로. key 는 설정의 field 이름 | config 의 입력 칸 묶음 |
-| `Progress` | 기능 - 진행 받기. 어느 스레드에서나 받아 보일 것을 신호로 | 진행 화면의 조합 |
-| `Runner` | 부모 - 일을 작업 스레드에서. `work`, `stop`, `busy`, `finished`, 끝 요약은 `Summary` override | 소비처 작업 실행 |
+| `Progress` | 기능 - 진행 받기. 어느 스레드에서나 받아 보일 것을 신호로. 기록이 python_toolbox `Run` 의 키 줄(`DONE`, `TOTAL`)이면 그 진행 | 진행 화면의 조합 |
+| `Runner` | 부모 - 일을 작업 스레드에서. `work`, `stop`, `busy`, `finished`. 끝 요약 `Summary` 기본은 `Result` 와 키 -> `Result` dict, 다르면 override | 소비처 작업 실행 |
 | `Adapter` | 부모 - 자식을 받는 component | `Head`, `Section`, Qt 상자 |
 | `Editor_Base` | 부모 - 도구 선언, 툴바 | `Raster_Editor` |
 | `Main` | 부모 - root 창, 닫힐 때 멈출 것(`On_close`). config 를 모름 | 소비처 root page |

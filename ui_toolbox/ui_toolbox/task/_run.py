@@ -7,7 +7,8 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
-from python_toolbox.constant import Code
+from python_toolbox.constant import Code, Result
+from python_toolbox.flow import Run_Code
 
 from ._progress import Progress
 
@@ -69,8 +70,21 @@ class Runner(QObject):
             self._stop()
 
     def Summary(self, result: Any) -> tuple[int, str]:
-        """일의 반환값 -> 진행 끝의 `(코드, 글)`. 0 은 정상 종료. 하위 클래스가 결과를 요약."""
-        return Code.OK, ""
+        """일의 반환값 -> 진행 끝의 `(코드, 글)`. 0 은 정상 종료. 다르게 요약할 것은 하위 클래스.
+
+        `Result` 면 그 코드, 사유. 키 -> `Result` dict 면 첫 실패의 코드(실패 없이 멈춤만 있으면 `STOPPED`)와 성공, 실패, 멈춤 수.
+        그 밖은 정상.
+        """
+        if isinstance(result, Result):
+            return int(result.code), result.reason
+        if not (isinstance(result, dict) and result and all(isinstance(_r, Result) for _r in result.values())):
+            return Code.OK, ""
+        _failed = [_r for _r in result.values() if _r.code not in (Code.OK, Run_Code.STOPPED)]
+        _stopped = sum(_r.code == Run_Code.STOPPED for _r in result.values())
+        _text = f"키 {len(result)} - 성공 {len(result) - len(_failed) - _stopped}, 실패 {len(_failed)}, 멈춤 {_stopped}"
+        if _failed:
+            return int(_failed[0].code), _text
+        return (int(Run_Code.STOPPED) if _stopped else int(Code.OK)), _text
 
     def _work(self, work: Callable[[], Any]) -> None:
         try:

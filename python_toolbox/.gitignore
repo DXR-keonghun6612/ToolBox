@@ -59,6 +59,7 @@ coverage.xml
 *.cover
 nosetests.xml
 temp.*
+temp/
 
 # ==============================================================================
 # 5. IDE 및 에디터 (IDE and Editor Settings)

@@ -54,6 +54,14 @@ def test_progress_flow():
     assert _seen["ended"] == [(0, "3 keys")], "end: ended with code, message"
     assert _threads == {threading.get_ident()}, "end: signals in this thread"
 
+    # step : record of a key line - the run's progress counts, other records are lines only
+    _p.Begin(2)
+    _p.Record({"time": "t", "level": "INFO", "name": "job.a", "message": "working"})
+    _p.Record({"time": "t", "level": "INFO", "name": "job.a", "message": "key ended", "done": 1, "total": 2})
+    _p.End(0)
+    _wait(lambda: not _p.running)
+    assert _seen["counted"][-2:] == [(0, 2, "시작"), (1, 2, "")], f"record: only the key line counts {_seen['counted']}"
+
     # step : unknown total - a failed end fills the count and keeps the reason
     _p.Begin()
     _p.End(2, "stopped")
